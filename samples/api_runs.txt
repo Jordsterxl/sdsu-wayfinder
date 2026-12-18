@@ -1,322 +1,470 @@
-# Sample runs of the HTTP API (start cpp\bin\wayfinder_server.exe, then these requests)
-# Long arrays are shortened.
+# Sample runs: HTTP API of the C++ server (cpp/server.cpp)
+# Server started with: cpp/build/wayfinder_server --port 8000
+# Long arrays are shortened to their first and last 3 items.
 
-$ curl "http://localhost:8000/api/health"
+$ GET /api/health
 {
-  "ok": true,
-  "graph": "0.2-map-backed-audited",
-  "nodes": 3971
+  "graph": "0.3-dense-outdoor-footprint-safe",
+  "nodes": 12818,
+  "ok": true
 }
 (HTTP 200)
 
-$ curl "http://localhost:8000/api/route?start=building_013_transit_center_entrance_anchor&goal=room_gmcs314"
+$ GET /api/route?start=building_013_transit_center_entrance_anchor&goal=room_gmcs314
 {
+  "accessible_mode": false,
+  "estimated_seconds": 463.2,
+  "goal": {
+    "id": "room_gmcs314",
+    "label": "GMCS314"
+  },
+  "hops": [
+    {
+      "accessible": null,
+      "kind": "inferred_building_to_path",
+      "seconds": 5.975
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.086
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.086
+    },
+    "... 351 more ...",
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.085
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_entrance_to_path",
+      "seconds": 1
+    },
+    {
+      "accessible": false,
+      "floor_delta": 0.5,
+      "kind": "room_to_primary_entrance_stairs_estimate",
+      "seconds": 17
+    }
+  ],
+  "nodes": [
+    {
+      "floor": 1,
+      "id": "building_013_transit_center_entrance_anchor",
+      "label": "Transit Center inferred map anchor",
+      "lat": 32.773323,
+      "lng": -117.070534,
+      "parent_building": "building_013_transit_center",
+      "type": "entrance_anchor"
+    },
+    {
+      "floor": 0,
+      "id": "path_07986",
+      "label": "Mapped outdoor path 07986",
+      "lat": 32.77324952,
+      "lng": -117.07053741,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 0,
+      "id": "path_07985",
+      "label": "Mapped outdoor path 07985",
+      "lat": 32.77324946,
+      "lng": -117.0705533,
+      "type": "outdoor_path"
+    },
+    "... 352 more ...",
+    {
+      "floor": 0,
+      "id": "path_02688",
+      "label": "Mapped outdoor path 02688",
+      "lat": 32.77678036,
+      "lng": -117.06948781,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 2.5,
+      "id": "entrance_map_142241",
+      "label": "Geology Math and Computer Science (GMCS) mapped access 142241",
+      "lat": 32.776787,
+      "lng": -117.069481,
+      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
+      "type": "entrance"
+    },
+    {
+      "floor": 3,
+      "id": "room_gmcs314",
+      "label": "GMCS314",
+      "lat": 32.77675187,
+      "lng": -117.06921118,
+      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
+      "type": "room"
+    }
+  ],
+  "path": [
+    "building_013_transit_center_entrance_anchor",
+    "path_07986",
+    "path_07985",
+    "... 352 more ...",
+    "path_02688",
+    "entrance_map_142241",
+    "room_gmcs314"
+  ],
   "start": {
     "id": "building_013_transit_center_entrance_anchor",
     "label": "Transit Center inferred map anchor"
   },
-  "goal": {
-    "id": "room_gmcs314",
-    "label": "GMCS314"
-  },
-  "path": [
-    "building_013_transit_center_entrance_anchor",
-    "path_02199",
-    "... 73 more ...",
-    "entrance_map_142241",
-    "room_gmcs314"
-  ],
-  "estimated_seconds": 396.5,
-  "weight_unit": "seconds",
-  "accessible_mode": false,
-  "nodes": [
-    {
-      "id": "building_013_transit_center_entrance_anchor",
-      "label": "Transit Center inferred map anchor",
-      "type": "entrance_anchor",
-      "floor": 1.0,
-      "lat": 32.773323,
-      "lng": -117.070534,
-      "parent_building": "building_013_transit_center",
-      "entry_floor": 1.0
-    },
-    {
-      "id": "path_02199",
-      "label": "Mapped outdoor path 02199",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.77325021,
-      "lng": -117.07050964,
-      "parent_building": null
-    },
-    "... 73 more ...",
-    {
-      "id": "entrance_map_142241",
-      "label": "Geology Math and Computer Science (GMCS) mapped access 142241",
-      "type": "entrance",
-      "floor": 2.5,
-      "lat": 32.776787,
-      "lng": -117.069481,
-      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
-      "entry_floor": 2.5
-    },
-    {
-      "id": "room_gmcs314",
-      "label": "GMCS314",
-      "type": "room",
-      "floor": 3,
-      "lat": 32.77675187,
-      "lng": -117.06921118,
-      "parent_building": "building_053_geology_math_and_computer_science_gmcs"
-    }
-  ],
-  "hops": [
-    {
-      "kind": "inferred_building_to_path",
-      "seconds": 6.144,
-      "accessible": null
-    },
-    {
-      "kind": "mapped_path_join",
-      "seconds": 1.672,
-      "accessible": true
-    },
-    "... 72 more ...",
-    {
-      "kind": "mapped_entrance_to_path",
-      "seconds": 2.705,
-      "accessible": true
-    },
-    {
-      "kind": "room_to_primary_entrance_stairs_estimate",
-      "seconds": 17.0,
-      "accessible": false,
-      "floor_delta": 0.5
-    }
-  ]
+  "weight_unit": "seconds"
 }
 (HTTP 200)
 
-$ curl "http://localhost:8000/api/route?start=32.774050,-117.069700&goal=room_gmcs314&accessible=1"
+$ GET /api/route?start=32.774050,-117.069700&goal=room_gmcs314&accessible=1
 {
-  "start": {
-    "id": "path_01104",
-    "label": "Mapped outdoor path 01104"
-  },
+  "accessible_mode": true,
+  "estimated_seconds": 316.5,
   "goal": {
     "id": "room_gmcs314",
     "label": "GMCS314"
   },
-  "path": [
-    "path_01104",
-    "path_01105",
-    "... 62 more ...",
-    "entrance_map_142241",
-    "room_gmcs314"
+  "hops": [
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.094
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.094
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.094
+    },
+    "... 269 more ...",
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 1.085
+    },
+    {
+      "accessible": true,
+      "kind": "mapped_entrance_to_path",
+      "seconds": 1
+    },
+    {
+      "accessible": true,
+      "floor_delta": 0.5,
+      "kind": "room_to_primary_entrance_elevator_estimate",
+      "seconds": 24
+    }
   ],
-  "estimated_seconds": 307.8,
-  "weight_unit": "seconds",
-  "accessible_mode": true,
   "nodes": [
     {
-      "id": "path_01104",
-      "label": "Mapped outdoor path 01104",
-      "type": "outdoor_path",
       "floor": 0,
-      "lat": 32.7740727,
-      "lng": -117.06966126,
-      "parent_building": null
+      "id": "path_11876",
+      "label": "Mapped outdoor path 11876",
+      "lat": 32.77418486,
+      "lng": -117.06969171,
+      "type": "outdoor_path"
     },
     {
-      "id": "path_01105",
-      "label": "Mapped outdoor path 01105",
-      "type": "outdoor_path",
       "floor": 0,
-      "lat": 32.77414216,
-      "lng": -117.06966072,
-      "parent_building": null
+      "id": "path_11875",
+      "label": "Mapped outdoor path 11875",
+      "lat": 32.77419832,
+      "lng": -117.06969178,
+      "type": "outdoor_path"
     },
-    "... 62 more ...",
     {
+      "floor": 0,
+      "id": "path_11874",
+      "label": "Mapped outdoor path 11874",
+      "lat": 32.77421178,
+      "lng": -117.06969185,
+      "type": "outdoor_path"
+    },
+    "... 270 more ...",
+    {
+      "floor": 0,
+      "id": "path_02688",
+      "label": "Mapped outdoor path 02688",
+      "lat": 32.77678036,
+      "lng": -117.06948781,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 2.5,
       "id": "entrance_map_142241",
       "label": "Geology Math and Computer Science (GMCS) mapped access 142241",
-      "type": "entrance",
-      "floor": 2.5,
       "lat": 32.776787,
       "lng": -117.069481,
       "parent_building": "building_053_geology_math_and_computer_science_gmcs",
-      "entry_floor": 2.5
+      "type": "entrance"
     },
     {
+      "floor": 3,
       "id": "room_gmcs314",
       "label": "GMCS314",
-      "type": "room",
-      "floor": 3,
       "lat": 32.77675187,
       "lng": -117.06921118,
-      "parent_building": "building_053_geology_math_and_computer_science_gmcs"
+      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
+      "type": "room"
     }
   ],
-  "hops": [
-    {
-      "kind": "mapped_accessible_walk",
-      "seconds": 5.644,
-      "accessible": true
-    },
-    {
-      "kind": "mapped_path_join",
-      "seconds": 1.246,
-      "accessible": true
-    },
-    "... 61 more ...",
-    {
-      "kind": "mapped_entrance_to_path",
-      "seconds": 2.705,
-      "accessible": true
-    },
-    {
-      "kind": "room_to_primary_entrance_elevator_estimate",
-      "seconds": 24.0,
-      "accessible": true,
-      "floor_delta": 0.5
-    }
+  "path": [
+    "path_11876",
+    "path_11875",
+    "path_11874",
+    "... 270 more ...",
+    "path_02688",
+    "entrance_map_142241",
+    "room_gmcs314"
   ],
   "snap": {
     "from": {
       "lat": 32.77405,
       "lng": -117.0697,
-      "node": "path_01104",
-      "meters": 4.4,
-      "seconds": 3.2
+      "meters": 15,
+      "node": "path_11876",
+      "seconds": 11
     }
-  }
+  },
+  "start": {
+    "id": "path_11876",
+    "label": "Mapped outdoor path 11876"
+  },
+  "weight_unit": "seconds"
 }
 (HTTP 200)
 
-$ curl "http://localhost:8000/api/nearest?start=32.776600,-117.071200&type=restroom"
+$ GET /api/nearest?start=32.776600,-117.071200&type=restroom
 {
-  "start": {
-    "id": "path_00736",
-    "label": "Mapped outdoor path 00736"
-  },
+  "accessible_mode": false,
+  "candidates_checked": 8,
+  "estimated_seconds": 19.9,
   "goal": {
     "id": "restroom_map_142235",
     "label": "Physics-Astronomy restroom map point 142235"
   },
-  "path": [
-    "path_00736",
-    "path_00737",
-    "path_00738",
-    "path_00739",
-    "path_00740",
-    "restroom_map_142235"
-  ],
-  "estimated_seconds": 21.4,
-  "weight_unit": "seconds",
-  "accessible_mode": false,
-  "nodes": [
-    {
-      "id": "path_00736",
-      "label": "Mapped outdoor path 00736",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.77656424,
-      "lng": -117.0712553,
-      "parent_building": null
-    },
-    {
-      "id": "path_00737",
-      "label": "Mapped outdoor path 00737",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.77653267,
-      "lng": -117.07118154,
-      "parent_building": null
-    },
-    {
-      "id": "path_00738",
-      "label": "Mapped outdoor path 00738",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.77649433,
-      "lng": -117.07115605,
-      "parent_building": null
-    },
-    {
-      "id": "path_00739",
-      "label": "Mapped outdoor path 00739",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.776456,
-      "lng": -117.07113057,
-      "parent_building": null
-    },
-    {
-      "id": "path_00740",
-      "label": "Mapped outdoor path 00740",
-      "type": "outdoor_path",
-      "floor": 0,
-      "lat": 32.77645036,
-      "lng": -117.0710595,
-      "parent_building": null
-    },
-    {
-      "id": "restroom_map_142235",
-      "label": "Physics-Astronomy restroom map point 142235",
-      "type": "restroom",
-      "floor": 0,
-      "lat": 32.776463,
-      "lng": -117.071007,
-      "parent_building": "building_048_physics_astronomy"
-    }
-  ],
   "hops": [
     {
+      "accessible": true,
       "kind": "mapped_accessible_walk",
-      "seconds": 5.655,
-      "accessible": true
+      "seconds": 1.028
     },
     {
+      "accessible": true,
       "kind": "mapped_accessible_walk",
-      "seconds": 3.569,
-      "accessible": true
+      "seconds": 1.028
     },
     {
+      "accessible": true,
       "kind": "mapped_accessible_walk",
-      "seconds": 3.569,
-      "accessible": true
+      "seconds": 1.028
+    },
+    "... 11 more ...",
+    {
+      "accessible": true,
+      "kind": "mapped_accessible_walk",
+      "seconds": 0.976
     },
     {
+      "accessible": true,
       "kind": "mapped_accessible_walk",
-      "seconds": 4.878,
-      "accessible": true
+      "seconds": 0.976
     },
     {
+      "accessible": true,
       "kind": "restroom_to_mapped_path",
-      "seconds": 3.731,
-      "accessible": true
+      "seconds": 3.731
     }
   ],
-  "snap": {
-    "from": {
-      "lat": 32.7766,
-      "lng": -117.0712,
-      "node": "path_00736",
-      "meters": 6.5,
-      "seconds": 4.8
+  "nodes": [
+    {
+      "floor": 0,
+      "id": "path_02835",
+      "label": "Mapped outdoor path 02835",
+      "lat": 32.77655563,
+      "lng": -117.07123518,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 0,
+      "id": "path_02836",
+      "label": "Mapped outdoor path 02836",
+      "lat": 32.77654989,
+      "lng": -117.07122177,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 0,
+      "id": "path_02837",
+      "label": "Mapped outdoor path 02837",
+      "lat": 32.77654415,
+      "lng": -117.07120836,
+      "type": "outdoor_path"
+    },
+    "... 12 more ...",
+    {
+      "floor": 0,
+      "id": "path_02850",
+      "label": "Mapped outdoor path 02850",
+      "lat": 32.77645149,
+      "lng": -117.07107371,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 0,
+      "id": "path_02851",
+      "label": "Mapped outdoor path 02851",
+      "lat": 32.77645036,
+      "lng": -117.0710595,
+      "type": "outdoor_path"
+    },
+    {
+      "floor": 0,
+      "id": "restroom_map_142235",
+      "label": "Physics-Astronomy restroom map point 142235",
+      "lat": 32.776463,
+      "lng": -117.071007,
+      "parent_building": "building_048_physics_astronomy",
+      "type": "restroom"
     }
+  ],
+  "path": [
+    "path_02835",
+    "path_02836",
+    "path_02837",
+    "... 12 more ...",
+    "path_02850",
+    "path_02851",
+    "restroom_map_142235"
+  ],
+  "start": {
+    "id": "path_02835",
+    "label": "Mapped outdoor path 02835"
   },
-  "candidates_checked": 8
+  "weight_unit": "seconds"
 }
 (HTTP 200)
 
-$ curl "http://localhost:8000/api/route?start=building_013_transit_center_entrance_anchor"
+$ GET /api/schedule/next?start=GMCS601&now=09:30&schedule=[{"class": "GMCS333", "time": "10:00"}, {"class": "GMCS601", "time": "11:00"}, {"class": "GMCS314", "time": "9:00 AM"}]
+{
+  "accessible_mode": false,
+  "current_time": "09:30",
+  "estimated_seconds": 38,
+  "found": true,
+  "goal": {
+    "id": "room_gmcs333",
+    "label": "GMCS333"
+  },
+  "hops": [
+    {
+      "accessible": false,
+      "floor_delta": 3,
+      "kind": "same_building_room_stairs_estimate",
+      "seconds": 38
+    }
+  ],
+  "next_class": {
+    "class": "GMCS333",
+    "minutes": 600,
+    "time": "10:00"
+  },
+  "nodes": [
+    {
+      "floor": 6,
+      "id": "GMCS601",
+      "label": "GMCS601",
+      "lat": 32.77675187,
+      "lng": -117.06921118,
+      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
+      "type": "room"
+    },
+    {
+      "floor": 3,
+      "id": "room_gmcs333",
+      "label": "GMCS333",
+      "lat": 32.77675187,
+      "lng": -117.06921118,
+      "parent_building": "building_053_geology_math_and_computer_science_gmcs",
+      "type": "room"
+    }
+  ],
+  "path": [
+    "GMCS601",
+    "room_gmcs333"
+  ],
+  "schedule": [
+    {
+      "class": "GMCS314",
+      "minutes": 540,
+      "time": "9:00 AM"
+    },
+    {
+      "class": "GMCS333",
+      "minutes": 600,
+      "time": "10:00"
+    },
+    {
+      "class": "GMCS601",
+      "minutes": 660,
+      "time": "11:00"
+    }
+  ],
+  "start": {
+    "id": "GMCS601",
+    "label": "GMCS601"
+  },
+  "weight_unit": "seconds"
+}
+(HTTP 200)
+
+$ GET /api/schedule/next?start=GMCS601&now=13:00&schedule=[{"class": "GMCS333", "time": "10:00"}, {"class": "GMCS601", "time": "11:00"}, {"class": "GMCS314", "time": "9:00 AM"}]
+{
+  "current_time": "13:00",
+  "found": false,
+  "message": "There are no remaining classes at or after the current time.",
+  "schedule": [
+    {
+      "class": "GMCS314",
+      "minutes": 540,
+      "time": "9:00 AM"
+    },
+    {
+      "class": "GMCS333",
+      "minutes": 600,
+      "time": "10:00"
+    },
+    {
+      "class": "GMCS601",
+      "minutes": 660,
+      "time": "11:00"
+    }
+  ]
+}
+(HTTP 200)
+
+$ GET /api/schedule/next?start=GMCS601&now=25:00&schedule=[{"class": "GMCS333", "time": "10:00"}, {"class": "GMCS601", "time": "11:00"}, {"class": "GMCS314", "time": "9:00 AM"}]
+{
+  "error": "24-hour schedule times must use an hour from 00 to 23."
+}
+(HTTP 400)
+
+$ GET /api/route?start=building_013_transit_center_entrance_anchor
 {
   "error": "Both 'start' and 'goal' are required."
 }
 (HTTP 400)
 
-$ curl "http://localhost:8000/api/route?start=building_013_transit_center_entrance_anchor&goal=GMCS999"
+$ GET /api/route?start=GMCS601&goal=GMCS999
 {
   "error": "Unknown node 'GMCS999'. Use an exact node ID or label from the graph."
 }

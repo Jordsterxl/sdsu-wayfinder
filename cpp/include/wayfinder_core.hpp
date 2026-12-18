@@ -468,6 +468,33 @@ public:
             adjacency_all_[source_it->second].push_back(index);
             adjacency_all_[target_it->second].push_back(index);
         }
+        main_component_[0] = largest_component(false);
+        main_component_[1] = largest_component(true);
+    }
+
+    // True when the node is on the main (largest) connected piece of the graph
+    // for that mode. A few mapped walkway pieces are not joined to the rest of
+    // campus; a GPS point must never be snapped onto one of them, or no route
+    // could ever leave it.
+    bool in_main_component(int node, bool accessible_mode) const {
+        const auto& flags = main_component_[accessible_mode ? 1 : 0];
+        return node >= 0 && static_cast<std::size_t>(node) < flags.size() && flags[static_cast<std::size_t>(node)];
+    }
+
+    // Snap a GPS point to the closest walkway node that routes can leave from.
+    int snap(double lat, double lng, bool accessible_mode, bool paths_only = false) const {
+        int best = -1;
+        double best_distance = std::numeric_limits<double>::infinity();
+        for (std::size_t i = 0; i < nodes_.size(); ++i) {
+            const Node& node = nodes_[i];
+            const bool type_ok = node.type == "outdoor_path"
+                || (!paths_only && (node.type == "entrance" || node.type == "entrance_anchor"));
+            if (!type_ok || !node.has_coordinates || (accessible_mode && !node.accessible)) continue;
+            if (!in_main_component(static_cast<int>(i), accessible_mode)) continue;
+            const double distance = meters_between(lat, lng, node.lat, node.lng);
+            if (distance < best_distance) { best_distance = distance; best = static_cast<int>(i); }
+        }
+        return best;
     }
 
     const Json& document() const { return document_; }
@@ -561,6 +588,41 @@ private:
     std::unordered_map<std::string, int> node_index_;
     std::vector<std::vector<int>> adjacency_all_;
     double fastest_speed_mps_ = 1.37;
+    std::vector<char> main_component_[2];
+
+    // Iterative depth-first search with an explicit stack: label every
+    // connected piece of the graph (respecting the step-free edge rule) and
+    // return a flag per node that is set for the largest piece.
+    std::vector<char> largest_component(bool accessible_mode) const {
+        std::vector<int> component(nodes_.size(), -1);
+        std::vector<int> sizes;
+        std::vector<int> stack;
+        for (std::size_t seed = 0; seed < nodes_.size(); ++seed) {
+            if (component[seed] != -1) continue;
+            const int id = static_cast<int>(sizes.size());
+            sizes.push_back(0);
+            component[seed] = id;
+            stack.push_back(static_cast<int>(seed));
+            while (!stack.empty()) {
+                const int current = stack.back();
+                stack.pop_back();
+                ++sizes[static_cast<std::size_t>(id)];
+                for (int edge_index : adjacency_all_[static_cast<std::size_t>(current)]) {
+                    const Edge& edge = edges_[static_cast<std::size_t>(edge_index)];
+                    if (!edge_allowed(edge, accessible_mode)) continue;
+                    const int neighbor = edge.source == current ? edge.target : edge.source;
+                    if (component[static_cast<std::size_t>(neighbor)] == -1) {
+                        component[static_cast<std::size_t>(neighbor)] = id;
+                        stack.push_back(neighbor);
+                    }
+                }
+            }
+        }
+        const int biggest = sizes.empty() ? -1 : static_cast<int>(std::max_element(sizes.begin(), sizes.end()) - sizes.begin());
+        std::vector<char> flags(nodes_.size(), 0);
+        for (std::size_t i = 0; i < nodes_.size(); ++i) flags[i] = component[i] == biggest;
+        return flags;
+    }
 };
 
 inline Json cli_result(const Graph& graph, const Route& route) {

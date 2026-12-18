@@ -1,3 +1,6 @@
+// Keep assert() active even in Release builds (Release defines NDEBUG,
+// which would otherwise turn every check below into a no-op).
+#undef NDEBUG
 #include "../include/wayfinder_core.hpp"
 
 #include <cassert>
