@@ -297,7 +297,7 @@
 
   function userPoint() {
     if (state.from.kind === 'point') return { lat: state.from.lat, lng: state.from.lng };
-    if (state.from.kind === 'node') return state.byId.get(state.from.id) || null;
+    if (state.from.kind === 'node') return placeFor(state.from.id);
     return state.user;
   }
 
@@ -461,10 +461,16 @@
 
   let toCombo; let fromCombo;
 
+  // An "entrance anchor" start (e.g. the offline demo's Transit Center start)
+  // isn't a listed place itself; show the building it belongs to.
+  function placeFor(id) {
+    return state.byId.get(id) || state.byId.get(String(id).replace(/_entrance_anchor$/, '')) || null;
+  }
+
   function fromText() {
     if (state.from.kind === 'gps') return 'My location';
     if (state.from.kind === 'point') return 'Point on map';
-    const p = state.byId.get(state.from.id);
+    const p = placeFor(state.from.id);
     return p ? label(p) : state.from.id;
   }
   function syncInputs() {
