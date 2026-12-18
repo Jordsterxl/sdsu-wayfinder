@@ -130,14 +130,14 @@ Json route_details(const Graph& graph, const std::string& start_value, const std
     auto resolve_endpoint = [&](const std::string& value, Json& snap) {
         double lat = 0.0, lng = 0.0;
         if (!parse_point(value, lat, lng)) return graph.resolve(value);
-        const int node = graph.nearest(lat, lng, [&](const Node& candidate) {
-            return (candidate.type == "outdoor_path" || candidate.type == "entrance" || candidate.type == "entrance_anchor")
-                && (!accessible || candidate.accessible);
-        });
+        const int node = graph.snap(lat, lng, accessible);
         if (node < 0) throw std::runtime_error("No walkway found near that point.");
+        const double meters = wayfinder::meters_between(lat, lng, graph.nodes()[node].lat, graph.nodes()[node].lng);
+        const double speed = graph.document()["assumptions"]["walking_speed_mps"].number(1.37);
         snap = Json(Json::object_t{
             {"lat", lat}, {"lng", lng}, {"node", graph.nodes()[node].id},
-            {"meters", wayfinder::meters_between(lat, lng, graph.nodes()[node].lat, graph.nodes()[node].lng)},
+            {"meters", std::round(meters * 10.0) / 10.0},
+            {"seconds", std::round(meters / speed * 10.0) / 10.0},  // walk from the GPS point to the path
         });
         return node;
     };
@@ -172,7 +172,7 @@ Json nearest_place(const Graph& graph, const std::string& start, const std::stri
     double lat = 0.0, lng = 0.0;
     int start_id;
     if (parse_point(start, lat, lng)) {
-        start_id = graph.nearest(lat, lng, [&](const Node& node) { return node.type == "outdoor_path" && (!accessible || node.accessible); });
+        start_id = graph.snap(lat, lng, accessible, /*paths_only=*/true);
     } else {
         start_id = graph.resolve(start);
         lat = graph.nodes()[start_id].lat;

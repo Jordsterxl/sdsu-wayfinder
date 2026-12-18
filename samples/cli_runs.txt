@@ -1,91 +1,102 @@
-# Sample runs of the routing backend (command line)
-# Generated 2026-12-13 from cpp/bin/gmcs_route.exe + backend/sdsu_campus_graph.json
-# (paths shortened to their first and last 4 nodes)
+# Sample runs: command-line A* router (cpp/gmcs_route.cpp)
+# Built with g++ 13 (cmake -S cpp -B cpp/build && cmake --build cpp/build).
+# On Windows the same commands are cpp\build\Release\gmcs_route.exe ... (same output).
+# Long paths are shortened to their first and last 3 nodes.
 
-$ cpp\bin\gmcs_route.exe building_013_transit_center_entrance_anchor room_gmcs314
+$ gmcs_route GMCS601 GMCS333
 {
-  "start": {
-    "id": "building_013_transit_center_entrance_anchor",
-    "label": "Transit Center inferred map anchor"
+  "accessible_mode": false,
+  "estimated_seconds": 38,
+  "goal": {
+    "id": "room_gmcs333",
+    "label": "GMCS333"
   },
+  "path": [
+    "GMCS601",
+    "room_gmcs333"
+  ],
+  "start": {
+    "id": "GMCS601",
+    "label": "GMCS601"
+  },
+  "weight_unit": "seconds"
+}
+(exit code 0)
+
+$ gmcs_route --accessible GMCS601 GMCS333
+{
+  "accessible_mode": true,
+  "estimated_seconds": 60,
+  "goal": {
+    "id": "room_gmcs333",
+    "label": "GMCS333"
+  },
+  "path": [
+    "GMCS601",
+    "room_gmcs333"
+  ],
+  "start": {
+    "id": "GMCS601",
+    "label": "GMCS601"
+  },
+  "weight_unit": "seconds"
+}
+(exit code 0)
+
+$ gmcs_route building_013_transit_center_entrance_anchor room_gmcs314
+{
+  "accessible_mode": false,
+  "estimated_seconds": 463.2,
   "goal": {
     "id": "room_gmcs314",
     "label": "GMCS314"
   },
   "path": [
     "building_013_transit_center_entrance_anchor",
-    "path_02199",
-    "path_02059",
-    "path_02060",
-    "... 69 more ...",
-    "path_00698",
-    "path_00699",
+    "path_07986",
+    "path_07985",
+    "... 352 more ...",
+    "path_02688",
     "entrance_map_142241",
     "room_gmcs314"
   ],
-  "estimated_seconds": 396.5,
-  "weight_unit": "seconds",
-  "accessible_mode": false
-}
-
-$ cpp\bin\gmcs_route.exe --accessible building_013_transit_center_entrance_anchor room_gmcs314
-{
   "start": {
     "id": "building_013_transit_center_entrance_anchor",
     "label": "Transit Center inferred map anchor"
   },
+  "weight_unit": "seconds"
+}
+(exit code 0)
+
+$ gmcs_route --accessible building_013_transit_center_entrance_anchor room_gmcs314
+{
+  "accessible_mode": true,
+  "estimated_seconds": 470.2,
   "goal": {
     "id": "room_gmcs314",
     "label": "GMCS314"
   },
   "path": [
     "building_013_transit_center_entrance_anchor",
-    "path_02199",
-    "path_02059",
-    "path_02060",
-    "... 69 more ...",
-    "path_00698",
-    "path_00699",
+    "path_07986",
+    "path_07985",
+    "... 352 more ...",
+    "path_02688",
     "entrance_map_142241",
     "room_gmcs314"
   ],
-  "estimated_seconds": 403.5,
-  "weight_unit": "seconds",
-  "accessible_mode": true
-}
-
-$ cpp\bin\gmcs_route.exe "Adams Humanities (AH)" GMCS413
-{
   "start": {
-    "id": "building_015_adams_humanities_ah",
-    "label": "Adams Humanities (AH)"
+    "id": "building_013_transit_center_entrance_anchor",
+    "label": "Transit Center inferred map anchor"
   },
-  "goal": {
-    "id": "GMCS413",
-    "label": "GMCS413"
-  },
-  "path": [
-    "building_015_adams_humanities_ah",
-    "entrance_map_521393",
-    "restroom_map_142122",
-    "path_01623",
-    "... 72 more ...",
-    "path_00698",
-    "path_00699",
-    "entrance_map_142241",
-    "GMCS413"
-  ],
-  "estimated_seconds": 413.3,
-  "weight_unit": "seconds",
-  "accessible_mode": false
+  "weight_unit": "seconds"
 }
+(exit code 0)
 
-$ cpp\bin\gmcs_route.exe room_gmcs314 gmcs_restroom_basement
+$ gmcs_route gmcs314 gmcs_restroom_basement
 {
-  "start": {
-    "id": "room_gmcs314",
-    "label": "GMCS314"
-  },
+  "accessible_mode": false,
+  "estimated_seconds": 64,
   "goal": {
     "id": "gmcs_restroom_basement",
     "label": "GMCS bathroom (reported basement level)"
@@ -95,32 +106,15 @@ $ cpp\bin\gmcs_route.exe room_gmcs314 gmcs_restroom_basement
     "entrance_map_142241",
     "gmcs_restroom_basement"
   ],
-  "estimated_seconds": 64.0,
-  "weight_unit": "seconds",
-  "accessible_mode": false
-}
-
-$ cpp\bin\gmcs_route.exe --accessible room_gmcs314 gmcs_restroom_basement
-{
   "start": {
     "id": "room_gmcs314",
     "label": "GMCS314"
   },
-  "goal": {
-    "id": "gmcs_restroom_basement",
-    "label": "GMCS bathroom (reported basement level)"
-  },
-  "path": [
-    "room_gmcs314",
-    "entrance_map_142241",
-    "gmcs_restroom_basement"
-  ],
-  "estimated_seconds": 96.0,
-  "weight_unit": "seconds",
-  "accessible_mode": true
+  "weight_unit": "seconds"
 }
+(exit code 0)
 
-$ cpp\bin\gmcs_route.exe building_013_transit_center_entrance_anchor GMCS999
-Usage: gmcs_route [--accessible] [--graph FILE] START GOAL
+$ gmcs_route GMCS601 GMCS999
 gmcs_route: Unknown node 'GMCS999'. Use an exact node ID or label from the graph.
+(exit code 2)
 

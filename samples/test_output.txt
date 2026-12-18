@@ -1,10 +1,44 @@
-# Test output (2026-12-13)
+# Test output (2026-12-14, g++ 13 Release build; asserts stay on via #undef NDEBUG)
 
-$ cpp\bin\test_backend.exe
+$ test_backend
 backend C++ smoke tests passed
+real	0m0.239s
+(exit code 0)
 
-$ cpp\bin\test_server.exe
+$ test_server
 server C++ routing/snap smoke tests passed
+real	0m0.209s
+(exit code 0)
 
-$ node tests\test_frontend.js
+$ test_data_structures
+Loaded 12818 nodes, 28931 edges
+[LIST: std::vector route path]
+  206 paths: endpoints, edges and totals checked
+[QUEUE: std::priority_queue in A*]
+  1566 A* routes compared with Dijkstra, 0 differ
+  heuristic never overestimates (126080 node/goal pairs)
+[HASH TABLE: std::unordered_map id -> index]
+  12818 ids round-trip; label lookup and unknown-name error checked
+[BST: ScheduleBinarySearchTree]
+  500 random classes, 1000 queries match a linear scan; ties and edge cases checked
+[GRAPH: adjacency lists, step-free rule, snapping]
+  all 389 destinations reachable in both modes
+  5963 step-free hops use no stairs/inaccessible edges
+  60/60 random GPS points snap onto the main network and route to GMCS 314
+128340 of 128340 checks passed
+real	0m14.273s
+(exit code 0)
+
+$ node tests/test_frontend.js
+ok   snapshot has routes in both modes (778 routes)
+ok   step times add up to the backend total for every route
+ok   every route starts with "Start", ends with "Arrive at <goal>"
+ok   directions never contain undefined/NaN and step nodes are valid
+ok   up/down wording matches the floors
+ok   step-free routes never mention stairs or steps
+ok   GMCS directions say you enter between floors 2 and 3
+ok   floor names
+ok   GMCS floor diagram: basement to floor 6, ground level at 2.5
+ok   Library floor diagram: entrance on floor 2, basement exists
+
 10 passed, 0 failed

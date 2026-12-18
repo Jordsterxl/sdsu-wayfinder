@@ -22,3 +22,6 @@ target_include_directories(test_backend PRIVATE include)
 
 add_executable(test_server tests/test_server.cpp)
 target_include_directories(test_server PRIVATE include)
+
+add_executable(test_data_structures tests/test_data_structures.cpp)
+target_include_directories(test_data_structures PRIVATE include)
