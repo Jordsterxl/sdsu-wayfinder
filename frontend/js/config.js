@@ -14,6 +14,7 @@ window.APP_CONFIG = {
     route: '/api/route',     // GET ?start=<id|lat,lng>&goal=<id>[&accessible=1]
     nearest: '/api/nearest', // GET ?start=<id|lat,lng>&type=restroom[&accessible=1]
     scheduleNext: '/api/schedule/next', // GET ?start=...&now=HH:MM&schedule=<JSON>[&accessible=1]
+    search: '/api/search',   // GET ?q=<text>[&limit=8] -> ranked place ids (binary search + merge sort)
   },
   REQUEST_TIMEOUT_MS: 10000,
 

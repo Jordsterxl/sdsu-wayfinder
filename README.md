@@ -1,174 +1,245 @@
 # SDSU Wayfinder
 
-SDSU Wayfinder is a C++17 campus routing application. It serves the frontend,
-loads the SDSU map-backed weighted graph, snaps GPS starts to mapped walkways,
-and computes accessible or stair-using A* routes to buildings, rooms, and
-restrooms.
+**Fastest walking route to any SDSU classroom, including the indoor part.**
+A C++17 server loads a 12,818-node map of San Diego State's campus, finds the
+fastest route with A* (or a step-free route that avoids every stair), and a
+browser app shows it on a map with turn-by-turn and floor-by-floor directions.
 
-## Build and run
+CS 210 final project. The campus graph was built by a teammate from SDSU's
+public map data; the C++ server, data structures, frontend and tests are in
+this repository.
 
-Requirements: Visual Studio Build Tools with the C++ workload, CMake, and
-Node.js 18+ for the frontend regression test.
+---
+
+## Features
+
+- **Route to any room, building or restroom.** Search "GMCS 314", "LH", or
+  "Love Library" and get the fastest path from your GPS position, a point you
+  click, or any building.
+- **Indoor directions.** Routes continue inside: which entrance, which floor it
+  enters on (GMCS is entered *between* floors 2 and 3), stairs or elevator,
+  then the room.
+- **Step-free mode.** One switch removes every stair and step edge; routes use
+  ramps and elevators instead.
+- **Plan from my schedule.** Enter your classes in any order; the server finds
+  the next class after the current time and routes you there.
+- **Nearest restroom** from wherever you are, by walking time (not distance).
+- **Fast repeat trips.** Recent routes are answered from an in-memory cache.
+- **Works offline** with a built-in snapshot (routes from the Transit Center)
+  when the server is not running.
+- **Clear errors.** Every bad request gets an HTTP status code and a message
+  saying what to fix.
+
+## Build
+
+Requirements: a C++17 compiler (Visual Studio 2019+ / g++ 9+ / clang 10+),
+CMake 3.16+. Node.js 18+ only for the frontend test.
+
+**Windows (Visual Studio Build Tools, from the project folder):**
 
 ```powershell
 cmake -S cpp -B cpp/build
 cmake --build cpp/build --config Release
-
-cpp\build\Release\wayfinder_server.exe --port 8000
 ```
 
-Open `http://localhost:8000` after starting the server.
+Executables land in `cpp\build\Release\`. Prebuilt copies are in `cpp\bin`;
+after changing any C++ file, rebuild and copy the new `.exe` files from
+`cpp\build\Release` into `cpp\bin`.
 
-Prebuilt C++ executables are also included in `cpp\bin`. **After changing any
-C++ file, rebuild** (the two `cmake` commands above) and copy the new `.exe`
-files from `cpp\build\Release` into `cpp\bin`, so the prebuilt copies match the
-source.
+**Linux / macOS:**
 
-The command-line A* router is also available:
-
-```powershell
-cpp\bin\gmcs_route.exe GMCS601 GMCS333
-cpp\bin\gmcs_route.exe --accessible GMCS601 GMCS333
+```bash
+cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build cpp/build -j
 ```
 
-The web UI includes **Plan from my schedule**. Add entries such as
-`{class: GMCS601, time: 09:00}`, choose the current time and starting point,
-and it calls `/api/schedule/next`. The C++ server inserts the entries into a
-binary search tree ordered by start time, selects the next class at or after
-the current time, and uses A* to route there. The endpoint also accepts
-12-hour times such as `9:00 AM`.
+Executables land in `cpp/build/`.
 
-Regenerate the offline frontend snapshot with:
+## Run
 
 ```powershell
-cpp\bin\build_demo_data.exe
+cpp\build\Release\wayfinder_server.exe --port 8000      # Linux/macOS: cpp/build/wayfinder_server --port 8000
 ```
 
-Run the C++ and frontend tests (see **Representative tests and sample runs**):
+Open **http://localhost:8000**. The server prints its worker count and search
+index size on start-up. Options: `--port N`, `--host 0.0.0.0` (allow other
+devices on your network), `--graph file.json`, `--frontend folder`.
+
+## Usage
+
+### Web app
+
+1. Type a destination in **To**, e.g. `GMCS 314`, `lh`, `library`, `restroom`.
+2. **From** defaults to your location. You can instead pick a building or
+   choose a point on the map.
+3. Read the summary (time, distance, inside/outside split), or press
+   **Start step-by-step**.
+4. **Inside GMCS** (or the building you're heading to) shows the floor stack
+   with the entrance level and your route.
+5. **Plan from my schedule**: add rows like `GMCS333 · 10:00`, set the current
+   time, and press **Route to next class**.
+
+GPS needs `https` or `localhost`.
+
+### Command-line router
 
 ```powershell
-cpp\build\Release\test_data_structures.exe
-cpp\build\Release\test_backend.exe
-cpp\build\Release\test_server.exe
+cpp\build\Release\gmcs_route.exe GMCS601 GMCS333                # fastest (stairs allowed)
+cpp\build\Release\gmcs_route.exe --accessible GMCS601 GMCS333   # step-free
+```
+
+Prints the route as JSON. Unknown places print an error and exit with code 2.
+
+### HTTP API (all `GET`)
+
+| Endpoint | Purpose |
+|---|---|
+| `/api/route?start=<id or lat,lng>&goal=<id>[&accessible=1]` | Fastest route. Adds `"cached": true` when served from the route cache |
+| `/api/search?q=<text>[&limit=8]` | Ranked place suggestions |
+| `/api/nearest?start=...&type=restroom[&accessible=1]` | Fastest reachable place of that type |
+| `/api/schedule/next?start=...&now=HH:MM&schedule=<JSON array>` | Next class and the route to it |
+| `/api/places` | Every searchable place |
+| `/api/health` | Status, route-cache hits/misses, worker count |
+
+Errors: missing or invalid input → **400**; unknown place, no route or
+missing file → **404**; non-GET → **405**; server overloaded → **503**.
+The body is always `{"error": "what went wrong"}`.
+
+## Data structures
+
+Every structure has a job the app can't do without. Unless noted, they live in
+`cpp/include/`.
+
+| Structure | Where | Why this structure |
+|---|---|---|
+| **Array** (`std::vector`) | `Graph::nodes_`, `edges_`; A*'s `distance[]` / `previous[]`; `Route::path` | Each node gets an integer index, so A* keeps its per-node data in arrays with O(1) access. The route is rebuilt by following `previous[]` back from the goal. |
+| **Hash table** (`std::unordered_map`) | `Graph::node_index_` (id → index); `LruCache::index_` (key → list node); search de-duplication | Every request names places by id. One average-O(1) lookup instead of scanning 12,818 nodes. |
+| **Graph** (weighted, undirected, adjacency lists) | `Graph::adjacency_all_` (edge indexes per node) and `Graph::arcs_[mode]` (neighbour, seconds) | The campus *is* a graph: 12,818 points joined by 28,931 edges weighted in seconds. Adjacency lists store only real connections, O(V + E) memory. A separate compact list per mode (standard / step-free) keeps the routing loop tight and skips stairs without a runtime check. |
+| **Priority queue** (binary min-heap, `std::priority_queue` + `std::greater`) | `Graph::shortest_path()`: the A* open set | A* must always expand the node with the lowest *time so far + estimate*. The heap gives that in O(log n). Outdated entries are skipped when popped ("lazy deletion") instead of searched for. |
+| **Binary search tree** (`ScheduleBinarySearchTree`, hand-written) | `next_schedule_class()` for `/api/schedule/next` | Classes arrive in any order. Insert places each class by start time; `next_at_or_after(now)` is a *ceiling* search down one root-to-leaf path; in-order traversal returns the sorted schedule. |
+| **Linked list** (doubly linked, hand-written) | `LruCache` in `containers.hpp`, used by `/api/route` | The list keeps cached routes in recency order. Moving a hit to the front and evicting the oldest from the back are O(1) pointer changes. The hash table finds the list node in O(1). An array would need O(n) shifting. |
+| **Queue** (FIFO, `std::queue` in `WorkQueue`) | `server.cpp`: accepted connections waiting for a worker thread | Requests are served in arrival order by a fixed pool of worker threads. The queue is bounded; when full, the server answers 503 instead of creating unlimited threads. |
+| **Stack** (`std::vector` used as a stack) | `Graph::largest_component()`: iterative depth-first search | Finds the main connected walkway network once at start-up, so a GPS point is never snapped onto an isolated path fragment that no route can leave. An explicit stack avoids recursion depth limits on 12,818 nodes. |
+| **Sorted array** (`PlaceSearchIndex::keys_`) | `place_search.hpp` | 509 search keys (room numbers, room digits, building codes and names), sorted once so prefix lookups can use binary search. |
+
+Also used: `std::map` (JSON objects, URL parameters) and `std::set` (allowed
+place types).
+
+## Algorithms
+
+| Algorithm | Where | Notes |
+|---|---|---|
+| **A\* search** | `Graph::shortest_path()` | Heuristic = straight-line distance ÷ the fastest speed any edge allows. It never overestimates, so the route is the true fastest. Verified equal to Dijkstra on 1,566 routes. |
+| **Depth-first search** | `Graph::largest_component()` | Iterative, explicit stack. |
+| **Binary search** | `algo::lower_bound_index()` (`algorithms.hpp`) | Finds where a typed prefix starts in the sorted search keys. |
+| **Merge sort** (stable) | `algo::merge_sort()` | Sorts the search keys, ranks search results (score, then natural label order: GMCS 2 before GMCS 10), and orders nearest-restroom candidates by distance. |
+| **BST ceiling search** | `ScheduleBinarySearchTree::next_at_or_after()` | Earliest class at or after "now". |
+| **LRU eviction** | `LruCache::put()` | Drops the least recently used route when the 256-entry cache is full. |
+| **Linear scans** (where they're the right tool) | `Graph::snap()`, search substring fallback | Nearest walkway to a GPS point: one pass over about 12,000 nodes (0.3 ms). Substring matches (e.g. "lib" inside "Love Library") can't use a prefix index. |
+
+### Complexity (V = 12,818 nodes, E = 28,931 edges, K = 509 search keys)
+
+| Operation | Time | Space |
+|---|---|---|
+| Route (A*) | O((V + E) log V) worst case | O(V) |
+| Route, cache hit | O(1) average + copying the response | O(capacity) |
+| Id → node | O(1) average | O(V) |
+| Next class (BST, n classes) | O(h): O(log n) average, O(n) worst (unbalanced) | O(n) |
+| Place search (m matches, P = 389 places) | O(log K + m) for prefix matches; O(P) substring fallback; ranking O(m log m) | O(K) |
+| Main network (DFS, start-up) | O(V + E) | O(V) |
+| GPS snap | O(V) | O(1) |
+
+Measured on the test machine (`cpp/build/benchmark`, full output in
+`samples/test_output.txt`):
+
+| What | Time |
+|---|---|
+| `/api/route`, first request (A* + JSON) | 2.6 ms |
+| `/api/route`, repeated request (LRU cache hit) | 0.014 ms |
+| A* alone | 0.5 ms |
+| Next class: BST vs linear scan (10,000 classes) | 0.13 µs vs 30 µs |
+| Place search: binary-search index vs scoring every place | 17 µs vs 27 µs |
+| Load graph + build all structures | about 175 ms, once |
+
+## Testing
+
+```powershell
+cd cpp\build
+ctest -C Release --output-on-failure     # Linux/macOS: ctest --output-on-failure
+cd ..\..
 node tests\test_frontend.js
 ```
 
-## Graph
+| Test | What it checks | Result |
+|---|---|---|
+| `cpp/tests/test_data_structures.cpp` | One section per structure and algorithm. A* = independent Dijkstra on 1,566 routes; heuristic admissible on 126,080 pairs; every id round-trips; BST vs linear scan (500 classes, 1,000 queries); all 389 destinations reachable; step-free routes use no stairs; DFS component = separate reachability search; LRU vs reference model (20,000 random operations); queue: 10,000 items, 4 producer and 3 consumer threads, each item once, in order; merge sort = `std::stable_sort` (heavy ties); binary search = `std::lower_bound`; indexed search = linear search on 13,488 queries | 128,364 / 128,364 |
+| `cpp/tests/test_server.cpp` | Every endpoint through the real request handler: route + cache hit, GPS start, search, nearest, schedule. Plus **25 error cases** (missing/invalid parameters, unknown rooms, malformed JSON, invalid times, bad URL encoding, path traversal, wrong method, far-away GPS) and 200 concurrent requests from 8 threads | 44 / 44 |
+| `cpp/tests/test_backend.cpp` | Graph size and types, normal vs step-free route, positive edge times, schedule tree | pass |
+| `tests/test_frontend.js` | Directions for all 778 offline routes (times add up, floors, no stairs in step-free mode), floor diagrams | 10 / 10 |
 
-`backend/sdsu_campus_graph.json` contains 12,818 nodes and 28,931 weighted
-edges:
+The C++ tests start with `#undef NDEBUG` so checks stay on in Release builds.
+They were also run under AddressSanitizer, UndefinedBehaviorSanitizer and
+ThreadSanitizer with no reports.
 
-- 76 buildings/destinations
-- 199 rooms
-- 111 restrooms
-- 11,979 outdoor path nodes spaced at approximately 1.5 meters
-- 311 mapped stair/step nodes
+## Sample runs (`samples/`)
 
-Outdoor paths use SDSU Concept3D accessible-route geometry. Outdoor path nodes
-and path-to-path edges are rejected inside or across mapped building
-footprints. A route stays outdoors until it reaches an entrance, then uses
-indoor building, stair, elevator, room, or restroom edges.
+| File | Contents |
+|---|---|
+| `api_runs.txt` | Every endpoint, including a cache miss then hit, search, schedule, and 9 error responses |
+| `cli_runs.txt` | Command-line router: normal, step-free, campus-wide, unknown room, missing argument |
+| `test_output.txt` | Output of `ctest`, all three C++ test programs and the benchmark |
+| `directions_runs.txt` | The directions the app shows for five routes |
+| `screenshots/` | Home, route on map, GMCS floors, indoor steps, map-point start, Library floors, phone, offline demo, schedule, search dropdown |
 
-GMCS's split-level entrance is represented at floor 2.5. Library Dome,
-tunnel, Student Computing Hub, and basement connections are represented with
-their documented entry levels and elevator alternatives.
+## Report and slides (`docs/`)
 
-The graph is checked against SDSU's current public room directory and map
-records. Room door coordinates remain inferred where SDSU does not publish
-floor plans or door geometry.
+| File | Contents |
+|---|---|
+| `SDSU Wayfinder - Technical Report.pdf` | 5-page technical report |
+| `SDSU Wayfinder - Presentation.pptx` / `.pdf` | 5-slide presentation, with speaker notes |
+| `source/report.html` | Editable source of the report: open it in Chrome and print to PDF (Letter, margins none, background graphics on) |
 
 ## Project layout
 
 ```text
 sdsu-wayfinder/
-├── backend/
-│   └── sdsu_campus_graph.json
+├── backend/sdsu_campus_graph.json   campus graph (12,818 nodes, 28,931 edges)
 ├── cpp/
-│   ├── include/wayfinder_core.hpp
-│   ├── gmcs_route.cpp
-│   ├── server.cpp
-│   ├── build_demo_data.cpp
-│   ├── bin/                 # prebuilt C++ executables
-│   ├── set_machine_env.ps1
-│   └── tests/               # test_data_structures, test_backend, test_server
-├── frontend/
-├── samples/                 # sample runs, test output, screenshots
-└── tests/test_frontend.js
+│   ├── include/
+│   │   ├── wayfinder_core.hpp       JSON parser, Graph, A*, DFS, schedule BST
+│   │   ├── containers.hpp           LruCache (linked list + hash map), WorkQueue (FIFO)
+│   │   ├── algorithms.hpp           merge sort, binary search
+│   │   ├── place_search.hpp         sorted search index
+│   │   └── server_core.hpp          HTTP request handling (all endpoints)
+│   ├── server.cpp                   sockets + worker pool
+│   ├── gmcs_route.cpp               command-line router
+│   ├── build_demo_data.cpp          writes the offline snapshot
+│   ├── tests/                       test_data_structures, test_server, test_backend, benchmark
+│   ├── bin/                         prebuilt Windows executables
+│   └── CMakeLists.txt
+├── frontend/                        index.html, css/, js/ (Leaflet map UI)
+├── tests/test_frontend.js
+├── samples/
+└── docs/                            report, slides
 ```
 
-To configure compiler variables for every Windows user, run
-`cpp\set_machine_env.ps1` from an Administrator PowerShell. A non-admin
-account can use the compiler through the Visual Studio Developer Command
-Prompt, but cannot edit machine-wide environment variables.
+## Known limitations
 
-## Required data structures
+- **Indoor times are estimates.** SDSU publishes no floor plans, so room
+  positions and indoor walking times are inferred. Most room floors come
+  from the room number.
+- **Some estimated indoor edges are fast shortcuts.** Some restroom→entrance
+  edges cover up to 230 m in 12 s. A route can therefore "cut through" a
+  building, and the A* heuristic is weak: to stay exact it must assume
+  19 m/s. A* then settles only about 5% fewer nodes than Dijkstra. Routes are
+  still exactly fastest for the data.
+- **The BST is unbalanced.** It's fine for a day's schedule. A red-black or
+  AVL tree would guarantee O(log n).
+- **GPS snapping scans all walkway nodes** (0.3 ms). A k-d tree would make it
+  O(log n) if the map grew a lot.
+- **The offline demo only has routes from the Transit Center.**
+- **The server speaks basic HTTP/1.1 only**, with no TLS. For phone GPS over a
+  network, put it behind an https proxy.
 
-All five live in `cpp/include/wayfinder_core.hpp` unless noted. The server
-(`cpp/server.cpp`) and the command-line router (`cpp/gmcs_route.cpp`) both use
-this header.
-
-| Structure | Where | Why it's used there |
-|---|---|---|
-| **List** (`std::vector`) | `Graph::nodes_`, `Graph::edges_`, `Route::path`; the `distance` and `previous` arrays in `Graph::shortest_path()`; `ScheduleBinarySearchTree::in_order()` | Every node gets an integer index, so A* can keep its working data in plain arrays with O(1) access. The finished route is a list of node indexes, built by following `previous[]` back from the goal and then reversing it. |
-| **Queue** (priority queue, `std::priority_queue` with `std::greater` = min-heap) | `Graph::shortest_path()`: the A* "open set" | A* must always expand the node with the lowest *time so far + estimated time left*. The heap does that in O(log n) per push or pop. Outdated entries are skipped when popped, instead of being deleted. The estimate (`Graph::heuristic()`) is straight-line distance ÷ the fastest speed any edge allows, so it never overestimates and A* returns the truly fastest route. |
-| **Hash table** (`std::unordered_map<std::string,int>`) | `Graph::node_index_`, filled in `Graph::load()` and read in `Graph::resolve()` | Every request names places by id (`room_gmcs314`, `GMCS601`, a building id). The hash table turns an id into its array index in O(1) average time instead of scanning 12,818 nodes. The schedule endpoint also uses it to check each class name. |
-| **Binary search tree** (`ScheduleBinarySearchTree`) | Built in `next_schedule_class()` in `cpp/server.cpp` for `GET /api/schedule/next` | Classes can be entered in any order. Each `insert()` places a class by start time (ties keep entry order), and `next_at_or_after(now)` walks one root-to-leaf path to find the earliest class at or after the current time. That class is then routed with A*. `in_order()` returns the whole schedule sorted. The tree isn't balanced, which is fine for a day's handful of classes. |
-| **Graph** (weighted, undirected, adjacency lists) | `Graph` class: `adjacency_all_` is a `std::vector<std::vector<int>>` of edge indexes per node | The campus is 12,818 points (walkways, stairs, doors, rooms, restrooms, buildings) joined by 28,931 edges weighted in seconds. Adjacency lists store only real connections, and keeping edge indexes (not just neighbors) handles two edges between the same pair, such as stairs and an elevator. Step-free mode skips disallowed edges with `Graph::edge_allowed()` during the search, so no second copy of the graph is needed. |
-
-Supporting structures:
-- **Stack:** `std::vector` used as a stack in `Graph::largest_component()`, an iterative depth-first search. It finds the main walkway network, so `Graph::snap()` never puts a GPS point on a walkway piece that isn't connected to the rest of campus.
-- **Ordered maps and sets:** `std::map` for JSON objects and URL query parameters, and `std::set` for the place types served by `/api/places`.
-
-## Representative tests and sample runs
-
-### Tests
-
-| Test | What it checks | Result |
-|---|---|---|
-| `cpp/tests/test_data_structures.cpp` | One group per required structure. **List:** 206 route paths start and end at the right nodes, every hop is a real edge, and hop times add up to the total. **Queue:** A* gives exactly the same time as an independent Dijkstra on 1,566 routes, and the heuristic never overestimates on 126,080 node/goal pairs. **Hash table:** all 12,818 ids map back to their own index, label lookup ignores case, and unknown names raise an error. **BST:** edge cases (before the first class, exact start time, between classes, after the last, equal start times), plus 500 random classes and 1,000 queries compared with a linear scan. **Graph:** all 389 destinations reachable in both modes, step-free routes use no stairs, and 60 random GPS points snap onto the main network and route successfully. | 128,340 of 128,340 checks pass |
-| `cpp/tests/test_backend.cpp` | Schedule tree on 3 classes, graph size, normal vs step-free route, every edge time positive | passes |
-| `cpp/tests/test_server.cpp` | GPS snapping near GMCS; step-free route from the Transit Center | passes |
-| `tests/test_frontend.js` | Directions for all 778 offline routes: step times add up, start and arrive lines, up/down matches floors, no stairs in step-free routes, GMCS entered between floors 2 and 3, floor diagrams | 10 of 10 pass |
-
-The C++ tests use `assert()`. They start with `#undef NDEBUG`, so the checks still run in Release builds, which would otherwise remove every `assert`.
-
-### Sample runs (in `samples/`)
-
-**Schedule → binary search tree → A*** (`samples/api_runs.txt`). The classes are entered out of order; the current time is 9:30:
-
-```text
-GET /api/schedule/next?start=GMCS601&now=09:30
-    &schedule=[{"class":"GMCS333","time":"10:00"},{"class":"GMCS601","time":"11:00"},{"class":"GMCS314","time":"9:00 AM"}]
--> next_class: GMCS333 at 10:00   (in-order: GMCS314 9:00 AM, GMCS333 10:00, GMCS601 11:00)
-   route: GMCS601 -> room_gmcs333, 38 s
-now=13:00 -> found: false, "There are no remaining classes at or after the current time."
-now=25:00 -> HTTP 400 "24-hour schedule times must use an hour from 00 to 23."
-```
-
-**A* from the command line** (`samples/cli_runs.txt`):
-
-```text
-$ gmcs_route GMCS601 GMCS333                 -> 38 s (stairs)
-$ gmcs_route --accessible GMCS601 GMCS333    -> 60 s (elevator)
-$ gmcs_route building_013_transit_center_entrance_anchor room_gmcs314   -> full campus route
-$ gmcs_route GMCS601 GMCS999                 -> error: Unknown node 'GMCS999' (exit code 2)
-```
-
-**What the user sees** (`samples/directions_runs.txt`), from a GPS point near the Student Union to GMCS 314:
-
-```text
-1. Walk to the nearest path (50 ft)              (~11 s)
-2. Head north for 190 ft                         (~42 s)
-   ... turn-by-turn along the walkways ...
-9. Enter Geology Math and Computer Science (GMCS) at the GMCS entrance  [Between floors 2 and 3]
-10. Take the stairs up to floor 3                (~17 s)   (step-free: "Take the elevator up to floor 3", ~24 s)
-11. Arrive at GMCS 314  [Floor 3]
-```
-
-| File | Contents |
-|---|---|
-| `samples/test_output.txt` | Full output of all four test programs |
-| `samples/cli_runs.txt` | Six router runs: normal, step-free, campus-wide, case-insensitive label, unknown node |
-| `samples/api_runs.txt` | Every endpoint: health, route, GPS start (step-free), nearest restroom, schedule (next class / none left / bad time), 400 and 404 errors |
-| `samples/directions_runs.txt` | The directions the app shows for five routes |
-| `samples/screenshots/` | Route on the campus map; GMCS floors with ground level; schedule input; schedule → next-class route; step-by-step indoors; phone |
+To set up compiler variables for every Windows user, run
+`cpp\set_machine_env.ps1` from an Administrator PowerShell.

@@ -31,7 +31,7 @@
 namespace wayfinder {
 
 inline std::filesystem::path project_root_from_executable(const char* executable) {
-    auto directory = std::filesystem::absolute(std::filesystem::path(executable)).parent_path();
+    auto directory = std::filesystem::absolute(std::filesystem::path(executable)).lexically_normal().parent_path();
     // .../sdsu-wayfinder/cpp/build[/Release]/program.exe
     if (directory.filename() == "Release" || directory.filename() == "Debug") directory = directory.parent_path();
     return directory.parent_path().parent_path();
@@ -308,6 +308,7 @@ struct Route {
     double seconds = 0.0;
     bool accessible_mode = false;
     std::vector<int> path;
+    int settled = 0;  // nodes taken off the priority queue (search effort)
 };
 
 struct ScheduleItem {
@@ -470,6 +471,34 @@ public:
         }
         main_component_[0] = largest_component(false);
         main_component_[1] = largest_component(true);
+
+        // Compact per-mode adjacency lists for the routing inner loop: only
+        // the edges allowed in that mode, stored as (neighbour, seconds).
+        for (int mode = 0; mode < 2; ++mode) {
+            arcs_[mode].assign(nodes_.size(), {});
+            for (const Edge& edge : edges_) {
+                if (!edge_allowed(edge, mode == 1)) continue;
+                arcs_[mode][static_cast<std::size_t>(edge.source)].push_back({edge.target, edge.seconds});
+                arcs_[mode][static_cast<std::size_t>(edge.target)].push_back({edge.source, edge.seconds});
+            }
+        }
+
+        // Flat (x, y) metres around the campus' mean latitude, so the A*
+        // heuristic needs no trigonometry per call.
+        double lat_sum = 0.0;
+        int with_coordinates = 0;
+        for (const Node& node : nodes_) if (node.has_coordinates) { lat_sum += node.lat; ++with_coordinates; }
+        const double reference_lat = with_coordinates ? lat_sum / with_coordinates : 0.0;
+        constexpr double pi = 3.14159265358979323846;
+        constexpr double earth_radius = 6371000.0;
+        const double x_scale = std::cos(reference_lat * pi / 180.0) * pi / 180.0 * earth_radius;
+        const double y_scale = pi / 180.0 * earth_radius;
+        x_.assign(nodes_.size(), 0.0);
+        y_.assign(nodes_.size(), 0.0);
+        for (std::size_t i = 0; i < nodes_.size(); ++i) {
+            x_[i] = nodes_[i].lng * x_scale;
+            y_[i] = nodes_[i].lat * y_scale;
+        }
     }
 
     // True when the node is on the main (largest) connected piece of the graph
@@ -518,10 +547,18 @@ public:
         return edge.accessible && edge.kind != "stairs" && edge.kind != "stairs_connector" && edge.kind != "mapped_nonaccessible_walk";
     }
 
+    // Admissible A* heuristic: straight-line distance divided by the fastest
+    // speed any edge allows, so it can never overestimate the remaining time.
+    // The flat projection differs from the great-circle distance by well under
+    // 0.1% across campus; multiplying by 0.999 keeps it a safe lower bound.
     double heuristic(int current, int goal) const {
         if (!nodes_[current].has_coordinates || !nodes_[goal].has_coordinates) return 0.0;
-        return meters_between(nodes_[current].lat, nodes_[current].lng, nodes_[goal].lat, nodes_[goal].lng) / std::max(1.37, fastest_speed_mps_);
+        const double dx = x_[static_cast<std::size_t>(current)] - x_[static_cast<std::size_t>(goal)];
+        const double dy = y_[static_cast<std::size_t>(current)] - y_[static_cast<std::size_t>(goal)];
+        return 0.999 * std::sqrt(dx * dx + dy * dy) / std::max(1.37, fastest_speed_mps_);
     }
+
+    double fastest_speed_mps() const { return fastest_speed_mps_; }
 
     Route shortest_path(int start, int goal, bool accessible_mode) const {
         const double infinity = std::numeric_limits<double>::infinity();
@@ -531,16 +568,17 @@ public:
         std::priority_queue<QueueItem, std::vector<QueueItem>, std::greater<QueueItem>> queue;
         distance[start] = 0.0;
         queue.emplace(heuristic(start, goal), 0.0, start);
+        int settled = 0;
+        const auto& arcs = arcs_[accessible_mode ? 1 : 0];
         while (!queue.empty()) {
             auto [priority, current_distance, current] = queue.top();
             queue.pop();
-            if (current_distance != distance[current]) continue;
+            if (current_distance != distance[current]) continue;  // stale entry (lazy deletion)
+            ++settled;
             if (current == goal) break;
-            for (int edge_index : adjacency_all_[current]) {
-                const Edge& edge = edges_[edge_index];
-                if (!edge_allowed(edge, accessible_mode)) continue;
-                const int neighbor = edge.source == current ? edge.target : edge.source;
-                const double candidate = current_distance + edge.seconds;
+            for (const Arc& arc : arcs[static_cast<std::size_t>(current)]) {
+                const int neighbor = arc.to;
+                const double candidate = current_distance + arc.seconds;
                 if (candidate < distance[neighbor]) {
                     distance[neighbor] = candidate;
                     previous[neighbor] = current;
@@ -549,7 +587,7 @@ public:
             }
         }
         if (!std::isfinite(distance[goal])) throw std::runtime_error("No route exists from '" + nodes_[start].id + "' to '" + nodes_[goal].id + "'.");
-        Route result{start, goal, distance[goal], accessible_mode, {}};
+        Route result{start, goal, distance[goal], accessible_mode, {}, settled};
         for (int current = goal; current != -1; current = previous[current]) result.path.push_back(current);
         std::reverse(result.path.begin(), result.path.end());
         return result;
@@ -559,9 +597,15 @@ public:
         return shortest_path(resolve(start_value), resolve(goal_value), accessible_mode);
     }
 
+    // Fastest allowed edge between two neighbouring nodes (there can be
+    // parallel edges). Only the left node's adjacency list is scanned, so this
+    // is O(degree) rather than O(E); the list keeps edges in file order, so
+    // ties resolve exactly as a full scan would.
     const Edge* cheapest_edge(int left, int right, bool accessible_mode) const {
         const Edge* best = nullptr;
-        for (const Edge& edge : edges_) {
+        if (left < 0 || static_cast<std::size_t>(left) >= adjacency_all_.size()) return nullptr;
+        for (int edge_index : adjacency_all_[static_cast<std::size_t>(left)]) {
+            const Edge& edge = edges_[static_cast<std::size_t>(edge_index)];
             if (!edge_allowed(edge, accessible_mode)) continue;
             if (!((edge.source == left && edge.target == right) || (edge.source == right && edge.target == left))) continue;
             if (!best || edge.seconds < best->seconds) best = &edge;
@@ -587,6 +631,9 @@ private:
     std::vector<Edge> edges_;
     std::unordered_map<std::string, int> node_index_;
     std::vector<std::vector<int>> adjacency_all_;
+    struct Arc { int to; double seconds; };
+    std::vector<std::vector<Arc>> arcs_[2];   // [0] standard, [1] step-free
+    std::vector<double> x_, y_;               // projected node positions (m)
     double fastest_speed_mps_ = 1.37;
     std::vector<char> main_component_[2];
 
