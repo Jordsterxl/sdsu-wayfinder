@@ -248,7 +248,12 @@
   function onPosition(p) {
     $('locateBtn').classList.remove('busy');
     $('locateBtn').classList.add('active');
-    state.user = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    // Optional fixed correction (config.js GPS_OFFSET_METERS) for a device whose
+    // location reads consistently off in one direction.
+    const off = CFG.GPS_OFFSET_METERS || {};
+    const lat = p.coords.latitude + (Number(off.north) || 0) / 111320;
+    const lng = p.coords.longitude + (Number(off.east) || 0) / (111320 * Math.cos(p.coords.latitude * Math.PI / 180));
+    state.user = { lat, lng, acc: p.coords.accuracy };
     drawUser();
     fixWaiters.forEach((f) => f(state.user)); fixWaiters = [];
     if (flyOnFix) { flyOnFix = false; $('toast').classList.remove('show'); focusUser(); }
