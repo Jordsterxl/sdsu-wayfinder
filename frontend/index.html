@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#A6192E" />
+  <title>SDSU Wayfinder</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- ============ Side panel (bottom sheet on phones) ============ -->
+    <aside class="panel" id="panel" aria-label="Directions">
+      <button class="sheet-handle" id="sheetHandle" aria-label="Expand or collapse panel"><span></span></button>
+
+      <header class="brand">
+        <div class="logo" aria-hidden="true">SD</div>
+        <div class="brand-text">
+          <h1>SDSU Wayfinder</h1>
+          <p>Fastest way to your classroom</p>
+        </div>
+        <span class="status" id="status" data-state="loading">Connecting…</span>
+      </header>
+
+      <form class="search-card" id="searchForm" autocomplete="off" onsubmit="return false">
+        <div class="field" id="fromField">
+          <span class="field-dot from" aria-hidden="true"></span>
+          <label for="fromInput" class="sr-only">Starting point</label>
+          <input id="fromInput" type="text" placeholder="Starting point"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fromList" spellcheck="false" />
+          <button type="button" class="icon-btn" id="swapBtn" aria-label="Swap start and destination" title="Swap">&#8645;</button>
+        </div>
+        <ul id="fromList" class="suggestions" role="listbox" hidden></ul>
+        <div class="field-divider" aria-hidden="true"></div>
+        <div class="field">
+          <span class="field-dot to" aria-hidden="true"></span>
+          <label for="toInput" class="sr-only">Destination</label>
+          <input id="toInput" type="text" placeholder="Room, building or restroom"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="toList" spellcheck="false" />
+          <kbd class="hint" aria-hidden="true">/</kbd>
+          <button type="button" class="icon-btn" id="clearTo" aria-label="Clear destination" hidden>&times;</button>
+        </div>
+        <ul id="toList" class="suggestions" role="listbox" hidden></ul>
+        <label class="toggle-row" for="stepFree">
+          <span class="toggle-text"><b>Step-free route</b><small>No stairs or steps, elevators where needed</small></span>
+          <input type="checkbox" id="stepFree" role="switch" />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </form>
+
+      <div class="loading" id="loading" hidden><span class="spinner"></span><span id="loadingText">Finding the fastest route…</span></div>
+
+      <!-- Home: quick actions, recents, buildings -->
+      <section id="homeView" class="panel-body">
+        <div class="quick">
+          <button class="btn quick-btn" id="openSchedule">
+            <span class="qi schedule" aria-hidden="true">⌚</span>
+            <span><b>Plan from my schedule</b><small>Find and route to your next class</small></span>
+          </button>
+          <button class="btn quick-btn" id="nearestRestroom">
+            <span class="qi wc" aria-hidden="true">WC</span>
+            <span><b>Nearest restroom</b><small>Fastest from your starting point</small></span>
+          </button>
+        </div>
+
+        <div id="recentWrap" hidden>
+          <h2 class="section-title">Recent</h2>
+          <div class="chips" id="recentChips"></div>
+        </div>
+
+        <h2 class="section-title">Buildings with classrooms</h2>
+        <div class="bld-list" id="bldList"></div>
+        <p class="fine" id="dataNote"></p>
+      </section>
+
+      <!-- Schedule page: entries are searched by the C++ binary search tree. -->
+      <section id="scheduleView" class="panel-body" hidden>
+        <div class="schedule-head">
+          <button class="link" id="closeSchedule" type="button">&#8592; Back to map</button>
+          <h2>My class schedule</h2>
+          <p>Enter classes and start times. The tree finds the next class at or after the current time, then A* routes you there.</p>
+        </div>
+        <div class="schedule-form">
+          <label class="schedule-label" for="scheduleStart">Starting point</label>
+          <input class="schedule-input" id="scheduleStart" type="text" list="schedulePlaces" placeholder="Current room, building, or map location" autocomplete="off" />
+          <label class="schedule-label" for="scheduleNow">Current time</label>
+          <input class="schedule-input" id="scheduleNow" type="time" />
+          <div class="schedule-list-head"><b>Classes</b><small>Class/place and start time</small></div>
+          <div id="scheduleRows" class="schedule-rows"></div>
+          <button class="btn" id="addScheduleRow" type="button">+ Add class</button>
+          <label class="toggle-row schedule-toggle" for="scheduleAccessible">
+            <span class="toggle-text"><b>Step-free schedule route</b><small>Use elevators instead of stairs</small></span>
+            <input type="checkbox" id="scheduleAccessible" role="switch" />
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <button class="btn primary" id="nextClassBtn" type="button">Route to next class</button>
+          <p class="schedule-message" id="scheduleMessage" role="status"></p>
+        </div>
+      </section>
+
+      <!-- Route result -->
+      <section id="routeView" class="panel-body" hidden>
+        <div class="summary">
+          <div class="summary-top">
+            <div>
+              <div class="eta" id="etaTotal">–</div>
+              <div class="eta-sub" id="etaSub"></div>
+            </div>
+            <button class="icon-btn close" id="closeRoute" aria-label="Close route">&times;</button>
+          </div>
+          <div class="legs" id="legs"></div>
+          <div class="badges" id="badges"></div>
+          <div class="actions">
+            <button class="btn primary" id="startSteps">Start step-by-step</button>
+            <button class="btn" id="shareBtn" title="Copy a link to this route">Share</button>
+            <button class="btn" id="unitsBtn" title="Switch units">ft</button>
+          </div>
+        </div>
+
+        <h2 class="section-title">Directions</h2>
+        <ol class="steps" id="steps"></ol>
+        <p class="fine" id="routeNote"></p>
+      </section>
+    </aside>
+
+    <!-- ============ Main stage: campus map + building view ============ -->
+    <main class="stage">
+      <div class="view-tabs" role="tablist" aria-label="View">
+        <button role="tab" data-view="map" aria-selected="true">Campus map</button>
+        <button role="tab" data-view="building" aria-selected="false" id="buildingTab">Building</button>
+      </div>
+
+      <div id="map" class="view map-view" role="tabpanel" aria-label="Campus map"></div>
+
+      <div id="building" class="view building-view" role="tabpanel" aria-label="Building floors" hidden>
+        <div class="bv-head">
+          <div class="bv-title">
+            <label for="bldSelect" class="sr-only">Building</label>
+            <select id="bldSelect"></select>
+            <p id="bvSub"></p>
+          </div>
+          <ul class="legend">
+            <li><i class="lg room"></i>Room</li>
+            <li><i class="lg restroom"></i>Restroom</li>
+            <li><i class="lg entry"></i>Entrance level</li>
+            <li><i class="lg route"></i>Your route</li>
+          </ul>
+        </div>
+        <div class="bv-scroll"><div id="floors" class="floors"></div></div>
+      </div>
+
+      <div class="stepper" id="stepper" hidden>
+        <button class="icon-btn" id="prevStep" aria-label="Previous step">&#8592;</button>
+        <div class="stepper-text">
+          <small id="stepCount"></small>
+          <strong id="stepText"></strong>
+        </div>
+        <button class="icon-btn" id="nextStep" aria-label="Next step">&#8594;</button>
+        <button class="icon-btn" id="exitSteps" aria-label="Exit step-by-step">&times;</button>
+      </div>
+
+      <div class="map-controls" id="mapControls">
+        <button class="ctrl" id="locateBtn" title="Show my location" aria-label="Show my location">
+          <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1a7 7 0 0 0 5.9 5.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
+        </button>
+        <button class="ctrl" id="layerBtn" title="Satellite / streets" aria-label="Toggle satellite view">
+          <svg viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8l10-6Zm-8.3 10.2L12 17.2l8.3-5 1.7 1L12 19.2 2 13.2l1.7-1Zm0 4L12 21.2l8.3-5 1.7 1L12 23.2 2 17.2l1.7-1Z"/></svg>
+        </button>
+        <button class="ctrl" id="campusBtn" title="Back to campus" aria-label="Recenter on campus">
+          <svg viewBox="0 0 24 24"><path d="M12 3 3 10h3v10h5v-6h2v6h5V10h3l-9-7Z"/></svg>
+        </button>
+      </div>
+
+      <div class="map-banner" id="pickBanner" hidden>
+        Click the map to set your starting point <button class="link" id="cancelPick">Cancel</button>
+      </div>
+    </main>
+  </div>
+
+  <datalist id="schedulePlaces"></datalist>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/demo-data.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/directions.js"></script>
+  <script src="js/building.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

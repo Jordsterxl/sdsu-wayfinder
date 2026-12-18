@@ -1,0 +1,13 @@
+# CMake build folders
+cpp/build/
+cpp/build-*/
+build/
+CMakeFiles/
+CMakeCache.txt
+# Editors / OS
+.vs/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+node_modules/

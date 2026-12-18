@@ -1,0 +1,10 @@
+# Test output (2026-12-13)
+
+$ cpp\bin\test_backend.exe
+backend C++ smoke tests passed
+
+$ cpp\bin\test_server.exe
+server C++ routing/snap smoke tests passed
+
+$ node tests\test_frontend.js
+10 passed, 0 failed
