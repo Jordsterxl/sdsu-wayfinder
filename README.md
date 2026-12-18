@@ -83,8 +83,8 @@ devices on your network), `--graph file.json`, `--frontend folder`.
 GPS needs `https` or `localhost`.
 
 `GPS_OFFSET_METERS` in `frontend/js/config.js` shifts "My location" by a fixed
-amount. It is set to `{ north: -100, east: 0 }` (100 m south) to correct the
-laptop used for the demo, whose location read about 100 m too far north. Set
+amount. It is set to `{ north: -115, east: 10 }` (115 m south, 10 m east) to
+correct the laptop used for the demo, whose location read about that far off. Set
 both values to 0 on a device with accurate GPS, such as a phone.
 
 ### Command-line router
