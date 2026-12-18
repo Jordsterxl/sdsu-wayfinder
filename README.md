@@ -5,9 +5,9 @@ A C++17 server loads a 12,818-node map of San Diego State's campus, finds the
 fastest route with A* (or a step-free route that avoids every stair), and a
 browser app shows it on a map with turn-by-turn and floor-by-floor directions.
 
-CS 210 final project. The campus graph was built by a teammate from SDSU's
-public map data; the C++ server, data structures, frontend and tests are in
-this repository.
+**Hakim Fazli and Dashell Finn**, CS 210 final project. The campus graph was
+built from SDSU's public map data; the C++ server, data structures, frontend and
+tests are in this repository.
 
 ---
 
