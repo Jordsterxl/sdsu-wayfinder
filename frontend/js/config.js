@@ -26,7 +26,7 @@ window.APP_CONFIG = {
   // Shifts "My location" by a fixed amount, in meters (north: + north / - south,
   // east: + east / - west). Set both to 0 on a device whose location is
   // already accurate (e.g. a phone with GPS).
-  GPS_OFFSET_METERS: { north: -100, east: 0 },
+  GPS_OFFSET_METERS: { north: -115, east: 10 },
 
   // Starting point used by the offline demo (no server): routes in the
   // snapshot all start here.
