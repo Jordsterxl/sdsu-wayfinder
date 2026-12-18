@@ -68,6 +68,9 @@
       case 'entrance': {
         const m = /^(.*) mapped access \d+$/i.exec(n.label);
         if (m) return `${buildingCode(m[1]) || m[1]} entrance`;
+        // Doors added from OpenStreetMap: "<building> south door (OpenStreetMap)"
+        const o = /^(.*) ((?:north|south)?(?:east|west)?) door( \d+)? \(OpenStreetMap\)$/i.exec(n.label);
+        if (o && o[2]) return `${buildingCode(o[1]) || o[1]} ${o[2]} door${o[3] || ''}`;
         return n.label.replace(/\s*\(.*\)\s*$/, '');
       }
       case 'entrance_anchor': return `${n.label.replace(/ inferred map anchor$/i, '')}`;

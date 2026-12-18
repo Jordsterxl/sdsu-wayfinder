@@ -461,13 +461,34 @@ public:
             edge.has_accessible = item.contains("accessible") && !item["accessible"].is_null();
             edge.accessible = !edge.has_accessible || item["accessible"].boolean(true);
             edge.raw = item;
-            if (edge.seconds > 0 && nodes_[edge.source].has_coordinates && nodes_[edge.target].has_coordinates) {
+            const bool touches_terminal = is_terminal_type(nodes_[edge.source].type) || is_terminal_type(nodes_[edge.target].type);
+            if (!touches_terminal && edge.seconds > 0 && nodes_[edge.source].has_coordinates && nodes_[edge.target].has_coordinates) {
                 fastest_speed_mps_ = std::max(fastest_speed_mps_, meters_between(nodes_[edge.source].lat, nodes_[edge.source].lng, nodes_[edge.target].lat, nodes_[edge.target].lng) / edge.seconds);
             }
             const int index = static_cast<int>(edges_.size());
             edges_.push_back(std::move(edge));
             adjacency_all_[source_it->second].push_back(index);
             adjacency_all_[target_it->second].push_back(index);
+        }
+        // A building's own node stands for "inside this building": it sits at
+        // the building's centre and links to each of its doors. Routes may
+        // start or end there but never pass through it, or it would become a
+        // shortcut from one door to another. reach_radius_ is how far its
+        // farthest door is, which keeps the A* estimate a true lower bound.
+        terminal_.assign(nodes_.size(), 0);
+        reach_radius_.assign(nodes_.size(), 0.0);
+        for (std::size_t i = 0; i < nodes_.size(); ++i) {
+            if (!is_terminal_type(nodes_[i].type)) continue;
+            terminal_[i] = 1;
+            for (int edge_index : adjacency_all_[i]) {
+                const Edge& edge = edges_[static_cast<std::size_t>(edge_index)];
+                const Node& other = nodes_[static_cast<std::size_t>(edge.source == static_cast<int>(i) ? edge.target : edge.source)];
+                if (nodes_[i].has_coordinates && other.has_coordinates) {
+                    reach_radius_[i] = std::max(reach_radius_[i], meters_between(nodes_[i].lat, nodes_[i].lng, other.lat, other.lng));
+                } else {
+                    reach_radius_[i] = std::numeric_limits<double>::infinity();  // unknown: no estimate
+                }
+            }
         }
         main_component_[0] = largest_component(false);
         main_component_[1] = largest_component(true);
@@ -551,12 +572,23 @@ public:
     // speed any edge allows, so it can never overestimate the remaining time.
     // The flat projection differs from the great-circle distance by well under
     // 0.1% across campus; multiplying by 0.999 keeps it a safe lower bound.
+    //
+    // A building's own node reaches its doors without walking (it sits at the
+    // building's centre), so when the current node or the goal is one, the
+    // estimate leaves out that building's reach to its farthest door:
+    // max(0, distance - reach(current) - reach(goal)) / speed.
     double heuristic(int current, int goal) const {
         if (!nodes_[current].has_coordinates || !nodes_[goal].has_coordinates) return 0.0;
         const double dx = x_[static_cast<std::size_t>(current)] - x_[static_cast<std::size_t>(goal)];
         const double dy = y_[static_cast<std::size_t>(current)] - y_[static_cast<std::size_t>(goal)];
-        return 0.999 * std::sqrt(dx * dx + dy * dy) / std::max(1.37, fastest_speed_mps_);
+        const double meters = 0.999 * std::sqrt(dx * dx + dy * dy) - reach_radius_[static_cast<std::size_t>(current)]
+                            - reach_radius_[static_cast<std::size_t>(goal)];
+        return meters > 0.0 ? meters / std::max(1.37, fastest_speed_mps_) : 0.0;
     }
+
+    // Node types that routes may start or end at but never pass through.
+    static bool is_terminal_type(const std::string& type) { return type == "building"; }
+    bool is_terminal(int node) const { return terminal_[static_cast<std::size_t>(node)] != 0; }
 
     double fastest_speed_mps() const { return fastest_speed_mps_; }
 
@@ -576,6 +608,7 @@ public:
             if (current_distance != distance[current]) continue;  // stale entry (lazy deletion)
             ++settled;
             if (current == goal) break;
+            if (current != start && terminal_[static_cast<std::size_t>(current)]) continue;  // no passing through a building's node
             for (const Arc& arc : arcs[static_cast<std::size_t>(current)]) {
                 const int neighbor = arc.to;
                 const double candidate = current_distance + arc.seconds;
@@ -634,6 +667,8 @@ private:
     struct Arc { int to; double seconds; };
     std::vector<std::vector<Arc>> arcs_[2];   // [0] standard, [1] step-free
     std::vector<double> x_, y_;               // projected node positions (m)
+    std::vector<char> terminal_;              // 1 = start/end only (a building's own node)
+    std::vector<double> reach_radius_;        // terminal: distance to its farthest door (m)
     double fastest_speed_mps_ = 1.37;
     std::vector<char> main_component_[2];
 
@@ -645,7 +680,7 @@ private:
         std::vector<int> sizes;
         std::vector<int> stack;
         for (std::size_t seed = 0; seed < nodes_.size(); ++seed) {
-            if (component[seed] != -1) continue;
+            if (component[seed] != -1 || terminal_[seed]) continue;  // buildings join the piece that reaches them
             const int id = static_cast<int>(sizes.size());
             sizes.push_back(0);
             component[seed] = id;
@@ -654,6 +689,7 @@ private:
                 const int current = stack.back();
                 stack.pop_back();
                 ++sizes[static_cast<std::size_t>(id)];
+                if (terminal_[static_cast<std::size_t>(current)]) continue;  // reachable, but not a way through
                 for (int edge_index : adjacency_all_[static_cast<std::size_t>(current)]) {
                     const Edge& edge = edges_[static_cast<std::size_t>(edge_index)];
                     if (!edge_allowed(edge, accessible_mode)) continue;

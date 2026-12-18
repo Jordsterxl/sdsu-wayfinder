@@ -46,7 +46,7 @@ $ gmcs_route --accessible GMCS601 GMCS333
 $ gmcs_route building_013_transit_center_entrance_anchor room_gmcs314
 {
   "accessible_mode": false,
-  "estimated_seconds": 463.2,
+  "estimated_seconds": 374.5,
   "goal": {
     "id": "room_gmcs314",
     "label": "GMCS314"
@@ -54,8 +54,8 @@ $ gmcs_route building_013_transit_center_entrance_anchor room_gmcs314
   "path": [
     "building_013_transit_center_entrance_anchor",
     "path_07986",
-    "path_07985",
-    "... 352 more ...",
+    "path_07987",
+    "... 202 more ...",
     "path_02688",
     "entrance_map_142241",
     "room_gmcs314"
@@ -71,7 +71,7 @@ $ gmcs_route building_013_transit_center_entrance_anchor room_gmcs314
 $ gmcs_route --accessible building_013_transit_center_entrance_anchor room_gmcs314
 {
   "accessible_mode": true,
-  "estimated_seconds": 470.2,
+  "estimated_seconds": 379.8,
   "goal": {
     "id": "room_gmcs314",
     "label": "GMCS314"
@@ -79,8 +79,8 @@ $ gmcs_route --accessible building_013_transit_center_entrance_anchor room_gmcs3
   "path": [
     "building_013_transit_center_entrance_anchor",
     "path_07986",
-    "path_07985",
-    "... 352 more ...",
+    "path_07987",
+    "... 202 more ...",
     "path_02688",
     "entrance_map_142241",
     "room_gmcs314"
@@ -96,7 +96,7 @@ $ gmcs_route --accessible building_013_transit_center_entrance_anchor room_gmcs3
 $ gmcs_route gmcs314 gmcs_restroom_basement
 {
   "accessible_mode": false,
-  "estimated_seconds": 64,
+  "estimated_seconds": 65.7,
   "goal": {
     "id": "gmcs_restroom_basement",
     "label": "GMCS bathroom (reported basement level)"

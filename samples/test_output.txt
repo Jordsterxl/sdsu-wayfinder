@@ -1,16 +1,18 @@
-# Test output (2026-12-16, g++ 13 Release build; asserts stay on via #undef NDEBUG)
+# Test output (2026-12-17, g++ 13 Release build; asserts stay on via #undef NDEBUG)
 # Run all three with:  cd cpp/build && ctest --output-on-failure   (Visual Studio: ctest -C Release)
 
 $ ctest --output-on-failure
 Test project /home/claude/final/cpp/build
     Start 1: backend
-1/3 Test #1: backend ..........................   Passed    (time omitted)
+1/4 Test #1: backend ..........................   Passed    (time omitted)
     Start 2: server
-2/3 Test #2: server ...........................   Passed    (time omitted)
+2/4 Test #2: server ...........................   Passed    (time omitted)
     Start 3: data_structures
-3/3 Test #3: data_structures ..................   Passed    (time omitted)
+3/4 Test #3: data_structures ..................   Passed    (time omitted)
+    Start 4: end_to_end_demo
+4/4 Test #4: end_to_end_demo ..................   Passed    (time omitted)
 
-100% tests passed, 0 tests failed out of 3
+100% tests passed, 0 tests failed out of 4
 
 Total Test time (real) =   (time omitted)
 
@@ -49,37 +51,37 @@ $ test_server
   400  (empty request)   [malformed HTTP]
 
 [concurrency: 8 threads share the route cache]
-  200 concurrent route requests OK; cache 192 hits / 16 misses so far
+  200 concurrent route requests OK; cache 194 hits / 14 misses so far
 
 44 of 44 server checks passed
 
 $ test_data_structures
-Loaded 12818 nodes, 28931 edges
+Loaded 22990 nodes, 41848 edges
 
 [ARRAY: std::vector route path]
-  206 paths: endpoints, edges and totals checked
+  195 paths: endpoints, edges and totals checked
 
 [PRIORITY QUEUE: std::priority_queue (min-heap) in A*]
-  1566 A* routes compared with Dijkstra, 0 differ
-  heuristic never overestimates (126080 node/goal pairs)
+  1468 A* routes compared with Dijkstra, 0 differ
+  heuristic never overestimates (217270 node/goal pairs)
 
 [HASH TABLE: std::unordered_map id -> index]
-  12818 ids round-trip; label lookup and unknown-name error checked
+  22990 ids round-trip; label lookup and unknown-name error checked
 
 [BST: ScheduleBinarySearchTree]
   500 random classes, 1000 queries match a linear scan; ties and edge cases checked
 
 [GRAPH: adjacency lists, step-free rule, snapping]
   all 389 destinations reachable in both modes
-  5963 step-free hops use no stairs/inaccessible edges
+  3378 step-free hops use no stairs/inaccessible edges
   60/60 random GPS points snap onto the main network and route to GMCS 314
 
 [STACK: iterative depth-first search for the main network]
-  standard:  12608 of 12818 nodes on the main network, matches a separate search
-  step-free: 12383 of 12818 nodes on the main network, matches a separate search
+  standard:  21727 of 22990 nodes on the main network, matches a separate search
+  step-free: 20373 of 22990 nodes on the main network, matches a separate search
 
 [LINKED LIST: LruCache (doubly linked list + hash map)]
-  scripted cases + 20000 random operations match a reference list (5114 hits, 8261 misses, 4029 evictions)
+  scripted cases + 20000 random operations match a reference list (5295 hits, 8127 misses, 3971 evictions)
 
 [FIFO QUEUE: WorkQueue (std::queue + mutex + condition variable)]
   10000 items from 4 threads -> 3 workers: each handled once, arrival order kept
@@ -91,34 +93,35 @@ Loaded 12818 nodes, 28931 edges
   5011 keys over 3000 sorted values agree with std::lower_bound
   509 sorted keys; 13488 queries match a linear scan exactly (4713 answered by binary search alone)
 
-128364 of 128364 checks passed
+219423 of 219423 checks passed
 
 $ benchmark   (timings, not a test; see the report)
 SDSU Wayfinder benchmark (64-bit, optimised build)
 
-  load + parse graph JSON, build hash table/adjacency/DFS        175.1 ms
-  (12818 nodes, 28931 edges)
+  load + parse graph JSON, build hash table/adjacency/DFS        280.1 ms
+  (22990 nodes, 41848 edges; A* estimate assumes at most 1.38 m/s)
 
 Routing (300 random entrance -> destination trips)
-  A* (binary-heap priority queue + straight-line heuristic)      0.537 ms/route
-    nodes A* settles per route                                  6235.3 nodes
-  Dijkstra, same heap, no heuristic                              0.436 ms/route
-    nodes Dijkstra settles per route                            6554.3 nodes
-  /api/route, first request (A* + JSON, cache miss)              2.823 ms
-  /api/route, repeated request (LRU cache hit)                   0.014 ms
+  A* (binary-heap priority queue + straight-line heuristic)      0.407 ms/route
+    nodes A* settles per route                                  3189.6 nodes
+  Dijkstra, same heap, no heuristic                              0.867 ms/route
+    nodes Dijkstra settles per route                            9368.9 nodes
+  /api/route, first request (A* + JSON, cache miss)              1.459 ms
+  /api/route, repeated request (LRU cache hit)                   0.006 ms
   (cache: 200 hits, 200 misses)
-  GPS snap (linear scan of walkway nodes)                        0.346 ms
+  GPS snap (linear scan of walkway nodes)                        0.586 ms
 
 Place search (509 sorted keys)
-  indexed search (binary search, scan only if needed)             16.8 us/query
-  linear search (score every place)                               27.0 us/query
+  (2250 prefix queries)
+  indexed search (binary search, scan only if needed)             19.7 us/query
+  linear search (score every place)                               32.2 us/query
 
 Schedule BST vs. linear scan (10,000 classes, 100,000 lookups)
-  BST next_at_or_after                                           0.149 us/lookup
-  linear scan of a vector                                         29.0 us/lookup
+  BST next_at_or_after                                           0.128 us/lookup
+  linear scan of a vector                                         30.5 us/lookup
 
 Sorting 1,000,000 random ints
-  our merge_sort                                                 102.6 ms
-  std::stable_sort (reference)                                    90.6 ms
+  our merge_sort                                                 102.1 ms
+  std::stable_sort (reference)                                    90.8 ms
 
 (results identical)

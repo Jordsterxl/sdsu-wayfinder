@@ -1,0 +1,36 @@
+# End-to-end run: cpp/main.cpp (also run by ctest as end_to_end_demo)
+$ wayfinder_demo --now 09:30
+
+1. Load the campus graph
+   22990 nodes, 41848 edges
+
+2. Find each class room by name (hash table)
+   GMCS 333  -> room_gmcs333 (node 12670)
+   AH 2103   -> room_ah2103 (node 12622)
+   GMCS314   -> room_gmcs314 (node 12664)
+   LH 245    -> room_lh245 (node 12687)
+
+3. Schedule in time order (BST in-order traversal)
+   9:00 AM   room_gmcs314
+   10:00     room_gmcs333
+   11:00     room_lh245
+   1:00 PM   room_ah2103
+
+4. Next class at or after 09:30 (BST ceiling search)
+   room_gmcs333 at 10:00
+
+5. Search the way a user would type it: "gmcs 3" (binary search + merge sort)
+   90   GMCS301
+   90   GMCS305
+   90   GMCS306
+   90   GMCS307
+
+6. Route from Maya Hall to the next class (A* + priority queue)
+   fastest:   8 min 8 s, about 662 m walked, 230 points, 3499 nodes searched
+   step-free: 8 min 13 s, about 662 m walked, 230 points, 3560 nodes searched
+
+7. Ask again, as a page refresh would (LRU cache)
+   request 1: cache miss -> 8 min 8 s
+   request 2: cache hit  -> 8 min 8 s
+
+All steps worked.

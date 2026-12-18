@@ -68,6 +68,9 @@ std::vector<double> reference_dijkstra(const wayfinder::Graph& g, int source, bo
     while (!frontier.empty()) {
         auto [d, u] = *frontier.begin();
         frontier.erase(frontier.begin());
+        // Same rule as the router: a building's own node is a start or an
+        // end, never a way through (written independently of Graph's flag).
+        if (u != source && g.node(u).type == "building") continue;
         for (auto [v, w] : adj[u]) {
             if (d + w < dist[v]) {
                 if (std::isfinite(dist[v])) frontier.erase({dist[v], v});
@@ -109,6 +112,7 @@ int main(int argc, char** argv) {
     int list_routes = 0;
     for (int accessible = 0; accessible < 2; ++accessible) {
         for (int s : starts) {
+            if (!graph.in_main_component(s, accessible)) continue;  // e.g. a door not confirmed step-free
             for (std::size_t k = 0; k < destinations.size(); k += 31) {
                 const int g = destinations[k];
                 if (g == s) continue;
@@ -134,6 +138,7 @@ int main(int argc, char** argv) {
     int astar_routes = 0, astar_wrong = 0;
     for (int accessible = 0; accessible < 2; ++accessible) {
         for (int s : starts) {
+            if (!graph.in_main_component(s, accessible)) continue;  // e.g. a door not confirmed step-free
             const auto best = reference_dijkstra(graph, s, accessible);
             for (std::size_t k = 0; k < destinations.size(); k += 4) {
                 const int g = destinations[k];

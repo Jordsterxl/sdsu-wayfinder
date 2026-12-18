@@ -13,6 +13,10 @@ find_package(Threads REQUIRED)
 # Campus graph used by the tests (they also find it on their own when run by hand).
 set(WAYFINDER_GRAPH ${CMAKE_CURRENT_SOURCE_DIR}/../backend/sdsu_campus_graph.json)
 
+# End-to-end demo: schedule -> BST -> search -> A* -> cache (also run by ctest).
+add_executable(wayfinder_demo main.cpp)
+target_include_directories(wayfinder_demo PRIVATE include)
+
 add_executable(gmcs_route gmcs_route.cpp)
 target_include_directories(gmcs_route PRIVATE include)
 
@@ -42,6 +46,7 @@ enable_testing()
 add_test(NAME backend COMMAND test_backend ${WAYFINDER_GRAPH})
 add_test(NAME server COMMAND test_server ${WAYFINDER_GRAPH})
 add_test(NAME data_structures COMMAND test_data_structures ${WAYFINDER_GRAPH})
+add_test(NAME end_to_end_demo COMMAND wayfinder_demo ${WAYFINDER_GRAPH} --now 09:30)
 
 # Timing numbers for the report: build/benchmark (not run by ctest).
 add_executable(benchmark tests/benchmark.cpp)

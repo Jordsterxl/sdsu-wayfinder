@@ -32,6 +32,7 @@ std::pair<double, int> dijkstra(const wayfinder::Graph& g, int s, int t) {
         if (d != dist[u]) continue;
         ++settled;
         if (u == t) break;
+        if (u != s && g.is_terminal(u)) continue;  // same rule as A*: no passing through a building
         for (auto [v, w] : cached[u]) if (d + w < dist[v]) { dist[v] = d + w; pq.push({dist[v], v}); }
     }
     return {dist[t], settled};
@@ -50,7 +51,8 @@ int main(int argc, char** argv) {
     wayfinder::Graph graph;
     graph.load(file);
     row("load + parse graph JSON, build hash table/adjacency/DFS", ms_since(t0), "ms");
-    std::cout << "  (" << graph.nodes().size() << " nodes, " << graph.edges().size() << " edges)\n\n";
+    std::cout << "  (" << graph.nodes().size() << " nodes, " << graph.edges().size() << " edges; A* estimate assumes at most "
+              << std::fixed << std::setprecision(2) << graph.fastest_speed_mps() << " m/s)\n\n";
 
     std::mt19937 rng(7);
     std::vector<int> from, to;

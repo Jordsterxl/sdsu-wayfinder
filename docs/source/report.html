@@ -71,19 +71,19 @@
   <h2><span class="num">2</span>Problem statement</h2>
   <p>Given a start (GPS position, map point, building or room) and a destination (room, building or restroom),
   find the route with the <b>smallest walking time</b> through a combined outdoor and indoor network, optionally
-  with <b>no stairs</b>, and explain it as directions. The campus graph, built from SDSU's public map data, has
-  <b>12,818 nodes</b> (walkway points every ~1.5 m, entrances, stairs, 199 rooms, 111 restrooms, 76 buildings) and
-  <b>28,931 edges</b> weighted in seconds. Answers must be interactive, many users may ask at once, and no input,
+  with <b>no stairs</b>, and explain it as directions. The campus graph, built from SDSU's public map data and
+  OpenStreetMap, has <b>22,990 nodes</b> (walkway points every 1.5–5 m, doors, stairs, 199 rooms, 111 restrooms,
+  76 buildings) and <b>41,848 edges</b> weighted in seconds. Answers must be interactive, many users may ask at once, and no input,
   however malformed, may crash the server.</p>
 
   <h2><span class="num">3</span>Objectives</h2>
   <table class="obj">
     <tr><th></th><th>Objective</th><th>How it is measured</th><th>Result</th></tr>
-    <tr><td>1</td><td>Exactly fastest routes</td><td>A* time = independent Dijkstra time</td><td class="pass">1,566 / 1,566 equal</td></tr>
-    <tr><td>2</td><td>Step-free routes that never use stairs</td><td>Every hop of step-free routes checked</td><td class="pass">5,963 hops, 0 stairs</td></tr>
+    <tr><td>1</td><td>Exactly fastest routes</td><td>A* time = independent Dijkstra time</td><td class="pass">1,468 / 1,468 equal</td></tr>
+    <tr><td>2</td><td>Step-free routes that never use stairs</td><td>Every hop of step-free routes checked</td><td class="pass">3,378 hops, 0 stairs</td></tr>
     <tr><td>3</td><td>Find places by typing ("gmcs 3", "lh")</td><td>Indexed search = linear search</td><td class="pass">13,488 / 13,488 equal</td></tr>
     <tr><td>4</td><td>Route to the next class from a schedule</td><td>BST answer = brute-force scan</td><td class="pass">1,000 / 1,000</td></tr>
-    <tr><td>5</td><td>Interactive speed (target &lt; 50 ms)</td><td>Route request time, 200 trips</td><td class="pass">2.6 ms; 0.014 ms cached</td></tr>
+    <tr><td>5</td><td>Interactive speed (target &lt; 50 ms)</td><td>Route request time, 200 trips</td><td class="pass">1.5 ms; 0.007 ms cached</td></tr>
     <tr><td>6</td><td>Never crash; explain bad input</td><td>Malformed or invalid requests</td><td class="pass">25 / 25 get 4xx + message</td></tr>
     <tr><td>7</td><td>Every CS 210 data structure in a real role</td><td>Section 6</td><td class="pass">9 structures</td></tr>
   </table>
@@ -93,7 +93,7 @@
       <img src="img/route.jpg" style="flex:1.1; width:auto; min-width:0">
       <img src="img/floors.jpg" style="flex:0.92; width:auto; min-width:0">
     </div>
-    <figcaption><b>Figure 1.</b> Left: GPS start near the Student Union → GMCS 313 in 5 min. Right: the route enters GMCS at ground level (between floors 2 and 3), then takes the stairs to floor 3.</figcaption>
+    <figcaption><b>Figure 1.</b> Left: GPS start near the Student Union → GMCS 313 in 4 min. Right: the route enters GMCS at ground level (between floors 2 and 3), then takes the stairs to floor 3.</figcaption>
   </figure>
   <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>1 / 5</span></div>
 </section>
@@ -188,7 +188,7 @@
 
     <!-- data -->
     <rect class="box" x="252" y="336" width="205" height="28" rx="4"/>
-    <text class="t" x="262" y="354">sdsu_campus_graph.json (13 MB)</text>
+    <text class="t" x="262" y="354">sdsu_campus_graph.json (20 MB)</text>
     <path class="ln" d="M355 336 L355 310"/><text class="s" x="361" y="327">load once at start-up</text>
     <rect class="box" x="100" y="336" width="135" height="28" rx="4"/>
     <text class="t" x="110" y="354">gmcs_route (CLI)</text>
@@ -202,22 +202,22 @@
   <h2><span class="num">5</span>Implementation design</h2>
   <table>
     <tr><th style="width:27%">File</th><th>Responsibility</th><th class="n">Lines</th></tr>
-    <tr><td><code>include/wayfinder_core.hpp</code></td><td>JSON parser, <code>Graph</code> (load, id lookup, A*, DFS, GPS snap), schedule BST</td><td class="n">688</td></tr>
+    <tr><td><code>include/wayfinder_core.hpp</code></td><td>JSON parser, <code>Graph</code> (load, id lookup, A*, DFS, GPS snap), schedule BST</td><td class="n">724</td></tr>
     <tr><td><code>include/server_core.hpp</code></td><td>Every endpoint, input validation and error mapping, with no socket code</td><td class="n">436</td></tr>
     <tr><td><code>include/place_search.hpp</code></td><td>Sorted search keys, prefix search, ranking</td><td class="n">284</td></tr>
     <tr><td><code>include/containers.hpp</code></td><td><code>LruCache</code> (own doubly linked list) and <code>WorkQueue</code> (thread-safe FIFO)</td><td class="n">177</td></tr>
     <tr><td><code>include/algorithms.hpp</code></td><td>Merge sort and binary search (hand-written templates)</td><td class="n">63</td></tr>
-    <tr><td><code>server.cpp</code>, <code>gmcs_route.cpp</code></td><td>Sockets and worker pool; command-line router</td><td class="n">196</td></tr>
-    <tr><td><code>frontend/js/*.js</code></td><td>Map UI, search box, directions, floor diagrams, offline fallback</td><td class="n">1,722</td></tr>
+    <tr><td><code>*.cpp</code> (3 programs)</td><td>Server sockets + worker pool; command-line router; <code>main.cpp</code> demo</td><td class="n">319</td></tr>
+    <tr><td><code>tools/*.py</code></td><td>Map-data repair: OpenStreetMap footpaths and doors, walking-speed floor</td><td class="n">533</td></tr>
+    <tr><td><code>frontend/js/*.js</code></td><td>Map UI, search box, directions, floor diagrams, offline fallback</td><td class="n">1,731</td></tr>
   </table>
   <p><b>Request lifecycle.</b> The accept loop only accepts and enqueues, so a slow request never blocks new
-  connections. A worker pops the oldest connection; for a route, it looks up <code>mode|start|goal</code> in the LRU
-  cache. On a miss, ids become array indexes through the hash table (or a GPS point snaps to the nearest walkway), A* runs over
+  connections. A worker pops the oldest connection and looks up <code>mode|start|goal</code> in the LRU
+  cache. On a miss, ids become array indexes through the hash table, A* runs over
   the adjacency lists, and the result is serialized once, stored and sent.</p>
   <p><b>Design decisions.</b> (1) The graph is <i>immutable after loading</i>, so threads share it without locks; only the cache has
   a mutex, and A* runs outside it. (2) <i>Handlers are separate from sockets</i>, so tests run the exact production code,
-  error paths included. (3) A <i>header-only, standard-library-only core</i> builds with MSVC, g++ and clang and is shared by the server, CLI
-  and tests. (4) <i>Input is validated at the edge</i>: bad input → 400, unknown place → 404.</p>
+  error paths included. (3) A <i>header-only, standard-library-only core</i> is shared by the server, CLI and tests. (4) <i>Input is validated at the edge</i>: bad input → 400, unknown place → 404.</p>
 <pre><span class="c">// server.cpp: fixed worker pool fed by the bounded FIFO queue</span>
 <span class="k">for</span> (std::size_t i = 0; i &lt; worker_count; ++i)
     workers.emplace_back([&amp;] { socket_type c{}; <span class="k">while</span> (pending.pop(c)) handle_client(c, state); });
@@ -234,13 +234,13 @@
   <table>
     <tr><th style="width:17%">Structure</th><th style="width:37%">Role in Wayfinder</th><th>Why this one</th></tr>
     <tr><td>Array<br><span class="tag">std::vector</span></td><td>Nodes, edges, A*'s <code>distance[]</code> and <code>previous[]</code>, route paths</td><td>Nodes are numbered 0…V−1, so per-node state is O(1) by index in contiguous memory.</td></tr>
-    <tr><td>Hash table<br><span class="tag">unordered_map</span></td><td>Node id → index; cache key → list node; search de-duplication</td><td>Requests name places by string id: O(1) average instead of a 12,818-node scan or O(log V) tree map.</td></tr>
+    <tr><td>Hash table<br><span class="tag">unordered_map</span></td><td>Node id → index; cache key → list node; search de-duplication</td><td>Requests name places by string id: O(1) average instead of a 22,990-node scan or O(log V) tree map.</td></tr>
     <tr><td>Graph<br><span class="tag">adjacency lists</span></td><td>The campus network: edge lists per node, plus a compact (neighbour, seconds) list per mode</td><td>Sparse (E ≈ 2.3 V): a matrix would need 164 M cells. Lists cost O(V+E) and keep parallel edges (stairs <i>and</i> elevator).</td></tr>
     <tr><td>Priority queue<br><span class="tag">binary heap</span></td><td>A* open set, ordered by time so far + estimate</td><td>A* repeatedly needs the minimum: O(log V) push/pop versus an O(V) scan. No decrease-key, so stale entries are skipped on pop.</td></tr>
     <tr><td>Binary search tree<br><span class="tag">hand-written</span></td><td>Class schedule keyed by (start minute, entry order)</td><td>"Next class at or after now" is a <i>ceiling</i> query: one root-to-leaf path. In-order walk = the sorted day.</td></tr>
     <tr><td>Linked list<br><span class="tag">hand-written, doubly</span></td><td>Recency order inside the LRU route cache</td><td>Move-to-front on a hit and evict-from-tail are O(1) pointer changes (a vector shifts O(n)); the hash table finds the node.</td></tr>
     <tr><td>Queue<br><span class="tag">FIFO, std::queue</span></td><td>Accepted connections waiting for a worker thread</td><td>First come, first served; the bound gives back-pressure (503) instead of one new thread per request.</td></tr>
-    <tr><td>Stack<br><span class="tag">vector as stack</span></td><td>Iterative DFS that labels the largest connected walkway network</td><td>GPS must snap onto the connected network; an explicit stack avoids recursion up to 12,818 deep.</td></tr>
+    <tr><td>Stack<br><span class="tag">vector as stack</span></td><td>Iterative DFS that labels the largest connected walkway network</td><td>GPS must snap onto the connected network; an explicit stack avoids recursion up to 22,990 deep.</td></tr>
     <tr><td>Sorted array</td><td>509 search keys: room numbers, digits, building codes and names</td><td>Sorted once, searched per keystroke: binary search finds the prefix in O(log K).</td></tr>
   </table>
 
@@ -249,7 +249,8 @@
       <h3>A* search <span class="sans small" style="color:var(--muted);font-weight:400">wayfinder_core.hpp</span></h3>
       <p class="small">h(n) = straight-line distance ÷ the fastest speed any edge allows. It never overestimates
       (<i>admissible</i>), so the goal's time is optimal when it is popped. The first version divided by walking
-      speed instead, and comparing against Dijkstra showed it gave slower routes in 9% of tests.</p>
+      speed instead, and comparing against Dijkstra showed it gave slower routes in 9% of tests. A building's own
+      node is a start or end only, never a shortcut between its doors.</p>
 <pre><span class="k">while</span> (!queue.empty()) {
   <span class="k">auto</span> [f, g, u] = queue.top(); queue.pop();
   <span class="k">if</span> (g != distance[u]) <span class="k">continue</span>; <span class="c">// stale</span>
@@ -297,22 +298,22 @@
 <!-- ============================== PAGE 4 ============================== -->
 <section class="page">
   <h2 style="margin-top:0"><span class="num">7</span>Time and space complexity</h2>
-  <p class="small" style="margin-bottom:3pt">V = 12,818 nodes, E = 28,931 edges, K = 509 search keys, P = 389 searchable places, m = matches,
+  <p class="small" style="margin-bottom:3pt">V = 22,990 nodes, E = 41,848 edges, K = 509 search keys, P = 389 searchable places, m = matches,
   n = classes, h = BST height, C = 256 cache entries. Measured column: <code>cpp/build/benchmark</code>, optimized g++ 13 build,
   200–300 random trips each.</p>
   <table>
     <tr><th style="width:27%">Operation</th><th>Time</th><th>Extra space</th><th class="n">Measured</th></tr>
-    <tr><td>Load graph + build structures</td><td>O(V + E) parse, hash inserts, DFS ×2</td><td>O(V + E)</td><td class="n">176 ms, once</td></tr>
-    <tr><td>Route: A*</td><td>O((V + E) log V) worst case</td><td>O(V)</td><td class="n">0.50 ms</td></tr>
-    <tr><td>Route: full request, miss</td><td>A* + O(L) path rows (L = path length)</td><td>O(V)</td><td class="n">2.64 ms</td></tr>
-    <tr><td>Route: full request, cache hit</td><td>O(1) average + copy of the response text</td><td>O(C · response)</td><td class="n">0.014 ms</td></tr>
+    <tr><td>Load graph + build structures</td><td>O(V + E) parse, hash inserts, DFS ×2</td><td>O(V + E)</td><td class="n">280 ms, once</td></tr>
+    <tr><td>Route: A*</td><td>O((V + E) log V) worst case</td><td>O(V)</td><td class="n">0.40 ms</td></tr>
+    <tr><td>Route: full request, miss</td><td>A* + O(L) path rows (L = path length)</td><td>O(V)</td><td class="n">1.51 ms</td></tr>
+    <tr><td>Route: full request, cache hit</td><td>O(1) average + copy of the response text</td><td>O(C · response)</td><td class="n">0.007 ms</td></tr>
     <tr><td>Id → node</td><td>O(1) average</td><td>O(V)</td><td class="n">–</td></tr>
     <tr><td>Edge between two path nodes</td><td>O(degree): was O(E) before this project</td><td>O(1)</td><td class="n">–</td></tr>
-    <tr><td>Next class (BST)</td><td>O(h): O(log n) expected, O(n) worst</td><td>O(n)</td><td class="n">0.13 µs</td></tr>
-    <tr><td>Place search</td><td>O(log K + m), or O(P) fallback; rank O(m log m)</td><td>O(K)</td><td class="n">17 µs</td></tr>
+    <tr><td>Next class (BST)</td><td>O(h): O(log n) expected, O(n) worst</td><td>O(n)</td><td class="n">0.12 µs</td></tr>
+    <tr><td>Place search</td><td>O(log K + m), or O(P) fallback; rank O(m log m)</td><td>O(K)</td><td class="n">21 µs</td></tr>
     <tr><td>Nearest restroom (R = 111)</td><td>O(V + R log R) to collect and sort, + 8 × A*</td><td>O(R)</td><td class="n">≈ 5 ms</td></tr>
-    <tr><td>GPS snap</td><td>O(V) linear scan</td><td>O(1)</td><td class="n">0.33 ms</td></tr>
-    <tr><td>Merge sort, 1 M ints</td><td>O(n log n), stable</td><td>O(n) buffer</td><td class="n">103 ms</td></tr>
+    <tr><td>GPS snap</td><td>O(V) linear scan</td><td>O(1)</td><td class="n">0.59 ms</td></tr>
+    <tr><td>Merge sort, 1 M ints</td><td>O(n log n), stable</td><td>O(n) buffer</td><td class="n">108 ms</td></tr>
   </table>
 
   <figure>
@@ -329,42 +330,39 @@
     </g>
     <!-- group 1: route request -->
     <text class="lab" x="0" y="22">Route request</text><text class="sub2" x="0" y="34">repeat trip, 200 trips</text>
-    <rect x="230" y="12" width="398" height="11" rx="2" fill="#8A9099"/><text class="val" x="632" y="21">computed: 2.64 ms</text>
-    <rect x="230" y="25" width="193" height="11" rx="2" fill="#A6192E"/><text class="val" x="427" y="34">LRU cache hit: 14 µs</text>
+    <rect x="230" y="12" width="376" height="11" rx="2" fill="#8A9099"/><text class="val" x="610" y="21">computed: 1.51 ms</text>
+    <rect x="230" y="25" width="166" height="11" rx="2" fill="#A6192E"/><text class="val" x="400" y="34">LRU cache hit: 7 µs</text>
     <!-- group 2: next class -->
     <text class="lab" x="0" y="64">Next class lookup</text><text class="sub2" x="0" y="76">10,000 classes</text>
-    <rect x="230" y="54" width="224" height="11" rx="2" fill="#8A9099"/><text class="val" x="458" y="63">linear scan: 30.5 µs</text>
-    <rect x="230" y="67" width="9" height="11" rx="2" fill="#A6192E"/><text class="val" x="243" y="76">BST: 0.13 µs</text>
+    <rect x="230" y="54" width="221" height="11" rx="2" fill="#8A9099"/><text class="val" x="455" y="63">linear scan: 28.2 µs</text>
+    <rect x="230" y="67" width="8" height="11" rx="2" fill="#A6192E"/><text class="val" x="242" y="76">BST: 0.12 µs</text>
     <!-- group 3: place search -->
     <text class="lab" x="0" y="106">Place search</text><text class="sub2" x="0" y="118">2,250 prefix queries</text>
-    <rect x="230" y="96" width="220" height="11" rx="2" fill="#8A9099"/><text class="val" x="454" y="105">score every place: 27.5 µs</text>
-    <rect x="230" y="109" width="200" height="11" rx="2" fill="#A6192E"/><text class="val" x="434" y="118">sorted index + binary search: 16.7 µs</text>
+    <rect x="230" y="96" width="227" height="11" rx="2" fill="#8A9099"/><text class="val" x="461" y="105">score every place: 33.1 µs</text>
+    <rect x="230" y="109" width="208" height="11" rx="2" fill="#A6192E"/><text class="val" x="442" y="118">sorted index + binary search: 20.5 µs</text>
     <!-- group 4: A* vs Dijkstra -->
     <text class="lab" x="0" y="148">Shortest path</text><text class="sub2" x="0" y="160">300 random trips</text>
-    <rect x="230" y="138" width="327" height="11" rx="2" fill="#8A9099"/><text class="val" x="561" y="147">Dijkstra: 0.43 ms</text>
-    <rect x="230" y="151" width="333" height="11" rx="2" fill="#A6192E"/><text class="val" x="567" y="160">A*: 0.50 ms</text>
+    <rect x="230" y="138" width="355" height="11" rx="2" fill="#8A9099"/><text class="val" x="589" y="147">Dijkstra: 0.88 ms</text>
+    <rect x="230" y="151" width="324" height="11" rx="2" fill="#A6192E"/><text class="val" x="558" y="160">A*: 0.40 ms</text>
   </svg>
   <figcaption><b>Figure 3.</b> Each pair compares a baseline (gray) with the structure we use (red), on a log scale.
-  A cache hit is ~190× faster than computing the route; the BST is ~240× faster than scanning. The shortest-path pair is
-  explained below.</figcaption>
+  A cache hit is ~200× faster than computing the route, the BST ~230× faster than scanning, and A* 2.2× faster than
+  Dijkstra (it settles 3,190 nodes per route against 9,369).</figcaption>
   </figure>
 
   <h3>What the measurements taught us</h3>
-  <p class="small"><b>A* barely beats Dijkstra on this map.</b> A* settles 6,235 nodes per route against Dijkstra's 6,554, only 5%
-  fewer. The cause is in the data. Some estimated indoor edges (restroom → entrance) cover 230 m in 12 s, an implied
-  19 m/s. To stay exact, the heuristic must divide by that speed, which makes it 14× weaker than the 1.37 m/s walking
-  pace. We chose correct routes over a faster wrong heuristic. A* still pays for the estimate on every push, so with almost
-  no pruning it is slightly slower than Dijkstra. Better indoor data would let the heuristic prune much more.</p>
-  <p class="small"><b>The biggest win was an O(E) loop, not the search.</b> After A*, the server looked up the edge for each step
-  of the path by scanning all 28,931 edges. That is O(E) per step, about 10 million comparisons for the 358-node Transit Center → GMCS 314 route. Scanning the
-  node's adjacency list instead (O(degree), verified identical on all 115,724 lookups) cut <code>/api/route</code> from about 90 ms to
-  2.6 ms. Caching the <i>serialized text</i> instead of the JSON object then made a hit 190× cheaper than a miss.</p>
-  <p class="small"><b>LRU has a worst case.</b> Our first benchmark cycled 300 different trips through the 256-entry cache and got
-  <i>zero</i> hits: each entry was evicted just before it was needed again. Real traffic repeats popular trips, so LRU fits, but
-  the capacity must exceed the working set.</p>
-  <p class="small"><b>Space.</b> Every structure is O(V + E). The process still uses ~128 MB, mostly because the parsed 13 MB
-  JSON document is kept for <code>/api/graph</code> and <code>/api/places</code>, and each edge keeps a copy of its JSON object.
-  Storing only the fields we use would remove most of that.</p>
+  <p class="small"><b>The worst bug was in the map data.</b> Testing by hand, a teammate found Maya Hall → Student Union taking
+  8 minutes on a loop past the Library. Every building had only <i>one</i> door in the graph, the walkways covered only SDSU's
+  accessible routes, and 80 indoor estimates were faster than walking (up to 19 m/s). <code>tools/fix_graph.py</code> links all
+  known doors, adds 90 doors and the footpath network from OpenStreetMap, and makes no edge faster than walking. Over all 5,106
+  building pairs 150 m or more apart, the average route length fell from 1.82× to 1.35× the straight line, and trips over 2×
+  fell from 25% to 3%. Maya → Union now takes 3 minutes.</p>
+  <p class="small"><b>Fixing the data fixed A*.</b> Before, the estimate had to assume 19 m/s to stay exact, and A* settled only 5%
+  fewer nodes than Dijkstra. Now it assumes 1.38 m/s and settles 2.9× fewer. The other big win was an O(E) loop: after A*, each step
+  of the path scanned all edges to find its edge. Using the node's adjacency list cut a request from about 90 ms to under 3 ms.</p>
+  <p class="small"><b>LRU has a worst case.</b> Cycling 300 different trips through the 256-entry cache gave <i>zero</i> hits. Real
+  traffic repeats popular trips, so LRU fits, but its capacity must exceed the working set. <b>Space:</b> every structure is
+  O(V + E). The process uses ~200 MB, mostly the parsed 20 MB JSON kept for <code>/api/places</code>.</p>
   <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>4 / 5</span></div>
 </section>
 
@@ -375,12 +373,13 @@
   Random inputs use fixed seeds, so failures reproduce. All suites run with <code>ctest</code>.</p>
   <table>
     <tr><th style="width:23%">Suite</th><th>What it checks against</th><th class="n" style="width:14%">Result</th></tr>
-    <tr><td>test_data_structures</td><td>A* vs separate Dijkstra (1,566 routes); heuristic ≤ true time (126,080 pairs); BST vs scan (1,000 queries);
+    <tr><td>test_data_structures</td><td>A* vs separate Dijkstra (1,468 routes); heuristic ≤ true time (217,270 pairs); BST vs scan (1,000 queries);
       LRU vs a list model (20,000 operations); queue with 4 producer / 3 consumer threads; merge sort, binary search vs <code>std::</code>;
-      indexed vs linear search (13,488 queries); DFS vs reachability</td><td class="n pass">128,364 / 128,364</td></tr>
+      indexed vs linear search (13,488 queries); DFS vs reachability</td><td class="n pass">219,423 / 219,423</td></tr>
     <tr><td>test_server</td><td>Every endpoint via the real handler; cache miss then hit; <b>25 error cases</b> (bad parameters, unknown rooms, malformed
       JSON, "13:00 PM", bad <code>%</code>-encoding, <code>../</code>, POST, GPS 1,700 km away); 200 concurrent requests</td><td class="n pass">44 / 44</td></tr>
-    <tr><td>test_backend</td><td>Graph size and node types, normal vs step-free route, positive edge times</td><td class="n pass">pass</td></tr>
+    <tr><td>test_backend, demo</td><td><code>main.cpp</code> end to end: schedule → BST → search → A* → cache; graph checks</td><td class="n pass">pass</td></tr>
+    <tr><td>Detour audit</td><td>5,106 building pairs ≥ 150 m apart: route vs straight line, before/after the data fix</td><td class="n pass">25% → 3% over 2×</td></tr>
     <tr><td>test_frontend.js</td><td>Directions for all 778 offline routes: times, floors, no stairs when step-free</td><td class="n pass">10 / 10</td></tr>
     <tr><td>Browser (Playwright)</td><td>Live UI: route, schedule, search box; server ranking = in-browser ranking</td><td class="n pass">46 / 46 queries</td></tr>
     <tr><td>Sanitizers</td><td>Address, UndefinedBehavior and Thread sanitizers (memory errors, races)</td><td class="n pass">0 reports</td></tr>
@@ -395,19 +394,20 @@
         <li>GPS points snapped onto walkway pieces cut off from campus (4 of 60 starts failed). Fixed with the DFS.</li>
         <li>Release builds silently disabled every <code>assert</code>.</li>
         <li>An O(E) edge lookup made routes 35× slower than needed.</li>
+        <li>One door per building, missing walkways: a 3-min walk took 8 (§7).</li>
       </ul>
       <h2><span class="num">10</span>Limitations</h2>
       <ul class="small">
-        <li><b>Indoor data is estimated.</b> There are no public floor plans, so indoor times and most floors are inferred, and fast estimated edges weaken A*.</li>
+        <li><b>Indoor data is estimated.</b> There are no public floor plans, so indoor times and most floors are inferred.</li>
+        <li><b>Some doors are inferred</b> from where OpenStreetMap paths meet a wall; step-free mode uses only confirmed doors.</li>
         <li><b>The BST is unbalanced</b> (O(n) worst case). An AVL tree would guarantee O(log n).</li>
         <li><b>GPS snap is a linear scan.</b> A k-d tree would make it O(log V).</li>
         <li><b>Plain HTTP:</b> phone GPS needs https through a proxy.</li>
       </ul>
       <h2><span class="num">11</span>Conclusion</h2>
-      <p class="small">SDSU Wayfinder turns a 12,818-node campus graph into instant, exact, explained routes to any room, and every
-      CS 210 structure does a job the app needs. We learned to check our code against an oracle and to measure before assuming:
-      the largest speed-up came from fixing an O(E) loop, not from the search algorithm. <b>Next:</b> real indoor geometry for a
-      stronger heuristic, a balanced tree, and a spatial index.</p>
+      <p class="small">SDSU Wayfinder turns a 22,990-node campus graph into instant, exact, explained routes to any room, and every
+      CS 210 structure does a job the app needs. We learned to check code against an oracle, to measure before assuming, and that
+      an exact algorithm is only as good as its data. <b>Next:</b> real indoor floor plans, a balanced tree, and a spatial index.</p>
     </div>
     <figure style="flex:1; margin-top:6pt">
       <div class="row" style="gap:6pt">

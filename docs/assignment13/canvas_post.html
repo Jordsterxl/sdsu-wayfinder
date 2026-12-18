@@ -1,0 +1,1651 @@
+<h2>SDSU Wayfinder: Proposal and Compiling Scaffold</h2>
+<p><strong>Hakim Fazli and Dashell Finn</strong> · CS 210</p>
+<p><strong>GitHub:</strong> <a href="https://github.com/Jordsterxl/sdsu-wayfinder">https://github.com/Jordsterxl/sdsu-wayfinder</a><br>
+<strong>Submitted version:</strong> tag <code>proposal-scaffold</code>
+(<a href="https://github.com/Jordsterxl/sdsu-wayfinder/tree/proposal-scaffold">view the tagged files</a>)<br>
+<strong>PDF:</strong> Fazli_Hakim_Assignment13.pdf (attached)</p>
+
+<h3>Problem</h3>
+<p>Campus maps show buildings, not classrooms. SDSU is built on a slope, so buildings are entered on unexpected floors (GMCS is
+entered at ground level between floors 2 and 3), big buildings have several doors, and some routes need stairs. Our program
+finds the fastest walking route from where you are to a specific room, inside and out, optionally with no stairs, and routes you
+to your next class from a schedule entered in any order.</p>
+
+<h3>Data structures and why</h3>
+<ul>
+<li><strong>Graph (adjacency lists):</strong> the campus is 22,990 points and 41,848 walking connections weighted in seconds. It is sparse, so lists use O(V + E) memory where a matrix would need about 528 million cells.</li>
+<li><strong>Priority queue (min-heap):</strong> the A* open set, so the cheapest point to explore next comes out in O(log V).</li>
+<li><strong>Hash table:</strong> place id to node index in O(1) average, instead of scanning 22,990 points on every request.</li>
+<li><strong>Array / vector:</strong> A*'s distance and parent for each point, indexed by node number.</li>
+<li><strong>Binary search tree (hand-written):</strong> the class schedule keyed by start time. "Next class at or after now" is a ceiling search down one path, and an in-order walk gives the sorted day.</li>
+<li><strong>Linked list (hand-written, doubly linked):</strong> recency order in our LRU route cache. A hit moves to the front and the oldest is evicted from the back, both O(1).</li>
+<li><strong>Queue (FIFO):</strong> server connections waiting for a fixed pool of worker threads, first come first served, with a 503 reply when full.</li>
+<li><strong>Stack:</strong> iterative depth-first search that finds the main connected walkway network, so a GPS point never snaps onto an island.</li>
+<li><strong>Sorted array + binary search + merge sort:</strong> search keys for "GMCS 3"-style typing, with results ranked by our own stable merge sort.</li>
+</ul>
+
+<h3>Design decisions</h3>
+<ul>
+<li>Header-only C++17 core using only the standard library, shared by <code>main.cpp</code>, the server, the command-line router and the tests.</li>
+<li>Text ids become integer indexes once, through the hash table. After that, A* works on plain arrays.</li>
+<li>The A* estimate (straight-line distance / fastest allowed speed) never overestimates, so routes are exactly fastest.</li>
+<li>The BST, linked list, merge sort and binary search are hand-written. <code>std::priority_queue</code>, <code>std::unordered_map</code> and <code>std::queue</code> are used where the library is the right tool.</li>
+</ul>
+
+<h3>End-to-end path and tests</h3>
+<p><code>cpp/main.cpp</code> runs one student's day through every part:</p>
+<ol>
+<li>finds the rooms (search + hash table)</li>
+<li>builds the schedule BST and prints the sorted day</li>
+<li>finds the next class after 9:30</li>
+<li>searches "gmcs 3"</li>
+<li>routes from Maya Hall with A*, normal and step-free</li>
+<li>repeats the trip to show a cache hit</li>
+</ol>
+<p>CTest runs it as a fourth test next to our three test programs. Results:</p>
+<ul>
+<li>A* matches an independent Dijkstra on 1,468 routes.</li>
+<li>The BST matches a linear scan on 1,000 queries.</li>
+<li>The LRU cache matches a simple list model over 20,000 random operations.</li>
+<li>The indexed search matches a linear search on 13,488 queries.</li>
+<li>All 25 kinds of bad request get a clear error instead of a crash.</li>
+<li>Total: 219,423 + 44 checks pass.</li>
+</ul>
+<p>Sample output from the end-to-end run:</p>
+<pre><code>1. Load the campus graph
+   22990 nodes, 41848 edges
+
+2. Find each class room by name (hash table)
+   GMCS 333  -&gt; room_gmcs333 (node 12670)
+   AH 2103   -&gt; room_ah2103 (node 12622)
+   GMCS314   -&gt; room_gmcs314 (node 12664)
+   LH 245    -&gt; room_lh245 (node 12687)
+
+3. Schedule in time order (BST in-order traversal)
+   9:00 AM   room_gmcs314
+   10:00     room_gmcs333
+   11:00     room_lh245
+   1:00 PM   room_ah2103
+
+4. Next class at or after 09:30 (BST ceiling search)
+   room_gmcs333 at 10:00
+
+5. Search the way a user would type it: &quot;gmcs 3&quot; (binary search + merge sort)
+   90   GMCS301
+   90   GMCS305
+   90   GMCS306
+   90   GMCS307
+
+6. Route from Maya Hall to the next class (A* + priority queue)
+   fastest:   8 min 8 s, about 662 m walked, 230 points, 3499 nodes searched
+   step-free: 8 min 13 s, about 662 m walked, 230 points, 3560 nodes searched
+
+7. Ask again, as a page refresh would (LRU cache)
+   request 1: cache miss -&gt; 8 min 8 s
+   request 2: cache hit  -&gt; 8 min 8 s
+
+All steps worked.</code></pre>
+
+<h3>Time and space complexity</h3>
+<ul>
+<li><strong>A* route:</strong> O((V + E) log V) worst case, O(V) space. Measured 0.40 ms, settling 2.9× fewer points than Dijkstra.</li>
+<li><strong>Hash lookup:</strong> O(1) average.</li>
+<li><strong>BST insert and next class:</strong> O(h), which is O(log n) expected and O(n) worst case, since the tree is unbalanced (0.12 µs vs 28 µs for a linear scan over 10,000 classes).</li>
+<li><strong>Search:</strong> O(log K + m) for prefix matches, O(P) substring fallback, O(m log m) ranking.</li>
+<li><strong>LRU cache get/put:</strong> O(1) average (a cached route returns in 7 µs instead of 1.5 ms).</li>
+<li><strong>DFS:</strong> O(V + E), once at start-up.</li>
+</ul>
+
+<h3>Source code</h3>
+<p>Complete course-relevant source, as in the tagged commit:</p>
+
+<h4>cpp/main.cpp</h4>
+<pre><code>// SDSU Wayfinder: one end-to-end run through the whole system.
+//
+//   main [graph.json] [--now HH:MM]
+//
+// A student&#x27;s day is given out of order. The program
+//   1. loads the campus graph            (hash table, adjacency lists, DFS stack)
+//   2. finds each class room by name      (hash table / linear fallback)
+//   3. puts the schedule in a BST         (binary search tree, in-order = sorted day)
+//   4. picks the next class after &quot;now&quot;   (BST ceiling search)
+//   5. searches for it as a user would    (sorted keys + binary search, merge-sort ranking)
+//   6. routes there from the dorm         (A* with a binary-heap priority queue)
+//   7. asks again, as a refresh would     (LRU cache = linked list + hash map)
+// and prints what each step produced. Exit code 0 means every step worked.
+#include &quot;include/containers.hpp&quot;
+#include &quot;include/place_search.hpp&quot;
+#include &quot;include/wayfinder_core.hpp&quot;
+
+#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+namespace {
+
+struct ClassEntry {
+    std::string room;
+    std::string time;
+};
+
+void heading(int step, const std::string&amp; text) { std::cout &lt;&lt; &quot;\n&quot; &lt;&lt; step &lt;&lt; &quot;. &quot; &lt;&lt; text &lt;&lt; &quot;\n&quot;; }
+
+std::string minutes_text(double seconds) {
+    const int s = static_cast&lt;int&gt;(seconds + 0.5);
+    return std::to_string(s / 60) + &quot; min &quot; + std::to_string(s % 60) + &quot; s&quot;;
+}
+
+double walked_meters(const wayfinder::Graph&amp; graph, const wayfinder::Route&amp; route) {
+    double total = 0.0;
+    for (std::size_t i = 1; i &lt; route.path.size(); ++i) {
+        const auto&amp; a = graph.node(route.path[i - 1]);
+        const auto&amp; b = graph.node(route.path[i]);
+        if (a.has_coordinates &amp;&amp; b.has_coordinates &amp;&amp; a.type != &quot;building&quot; &amp;&amp; b.type != &quot;building&quot;) {
+            total += wayfinder::meters_between(a.lat, a.lng, b.lat, b.lng);
+        }
+    }
+    return total;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        std::string graph_file = (wayfinder::project_root_from_executable(argv[0]) / &quot;backend&quot; / &quot;sdsu_campus_graph.json&quot;).string();
+        std::string now = &quot;09:30&quot;;
+        for (int i = 1; i &lt; argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == &quot;--now&quot; &amp;&amp; i + 1 &lt; argc) now = argv[++i];
+            else graph_file = arg;
+        }
+
+        heading(1, &quot;Load the campus graph&quot;);
+        wayfinder::Graph graph;
+        graph.load(graph_file);
+        std::cout &lt;&lt; &quot;   &quot; &lt;&lt; graph.nodes().size() &lt;&lt; &quot; nodes, &quot; &lt;&lt; graph.edges().size() &lt;&lt; &quot; edges\n&quot;;
+
+        heading(2, &quot;Find each class room by name (hash table)&quot;);
+        const std::vector&lt;ClassEntry&gt; day{{&quot;GMCS 333&quot;, &quot;10:00&quot;}, {&quot;AH 2103&quot;, &quot;1:00 PM&quot;}, {&quot;GMCS314&quot;, &quot;9:00 AM&quot;}, {&quot;LH 245&quot;, &quot;11:00&quot;}};
+        const wayfinder::PlaceSearchIndex search(graph);
+        wayfinder::ScheduleBinarySearchTree schedule;
+        int order = 0;
+        for (const auto&amp; c : day) {
+            // A user types &quot;GMCS 333&quot;; the graph&#x27;s labels are &quot;GMCS333&quot;. Take the best search hit.
+            const auto hits = search.search(c.room, 1);
+            if (hits.empty()) throw std::runtime_error(&quot;No room matches &#x27;&quot; + c.room + &quot;&#x27;.&quot;);
+            const auto&amp; room = graph.node(hits[0].node);
+            const int index = graph.resolve(room.id);  // hash table: id -&gt; index, O(1)
+            std::cout &lt;&lt; &quot;   &quot; &lt;&lt; std::left &lt;&lt; std::setw(9) &lt;&lt; c.room &lt;&lt; &quot; -&gt; &quot; &lt;&lt; room.id &lt;&lt; &quot; (node &quot; &lt;&lt; index &lt;&lt; &quot;)\n&quot;;
+            schedule.insert({room.id, c.time, wayfinder::parse_time_of_day(c.time), order++});
+        }
+
+        heading(3, &quot;Schedule in time order (BST in-order traversal)&quot;);
+        for (const auto&amp; item : schedule.in_order()) std::cout &lt;&lt; &quot;   &quot; &lt;&lt; std::setw(8) &lt;&lt; item.time &lt;&lt; &quot;  &quot; &lt;&lt; item.class_name &lt;&lt; &quot;\n&quot;;
+
+        heading(4, &quot;Next class at or after &quot; + now + &quot; (BST ceiling search)&quot;);
+        const auto* next = schedule.next_at_or_after(wayfinder::parse_time_of_day(now));
+        if (!next) {
+            std::cout &lt;&lt; &quot;   No more classes today.\n&quot;;
+            return 0;
+        }
+        std::cout &lt;&lt; &quot;   &quot; &lt;&lt; next-&gt;class_name &lt;&lt; &quot; at &quot; &lt;&lt; next-&gt;time &lt;&lt; &quot;\n&quot;;
+
+        heading(5, &quot;Search the way a user would type it: \&quot;gmcs 3\&quot; (binary search + merge sort)&quot;);
+        for (const auto&amp; hit : search.search(&quot;gmcs 3&quot;, 4)) std::cout &lt;&lt; &quot;   &quot; &lt;&lt; std::setw(3) &lt;&lt; hit.score &lt;&lt; &quot;  &quot; &lt;&lt; graph.node(hit.node).label &lt;&lt; &quot;\n&quot;;
+
+        heading(6, &quot;Route from Maya Hall to the next class (A* + priority queue)&quot;);
+        const std::string start = &quot;building_002_maya&quot;;
+        for (bool step_free : {false, true}) {
+            const auto route = graph.route(start, next-&gt;class_name, step_free);
+            std::cout &lt;&lt; &quot;   &quot; &lt;&lt; (step_free ? &quot;step-free: &quot; : &quot;fastest:   &quot;) &lt;&lt; minutes_text(route.seconds) &lt;&lt; &quot;, about &quot;
+                      &lt;&lt; static_cast&lt;int&gt;(walked_meters(graph, route) + 0.5) &lt;&lt; &quot; m walked, &quot; &lt;&lt; route.path.size() &lt;&lt; &quot; points, &quot;
+                      &lt;&lt; route.settled &lt;&lt; &quot; nodes searched\n&quot;;
+        }
+
+        heading(7, &quot;Ask again, as a page refresh would (LRU cache)&quot;);
+        wayfinder::LruCache&lt;std::string, std::shared_ptr&lt;const wayfinder::Route&gt;&gt; cache(64);
+        const std::string key = &quot;0|&quot; + start + &quot;|&quot; + next-&gt;class_name;
+        for (int attempt = 1; attempt &lt;= 2; ++attempt) {
+            std::shared_ptr&lt;const wayfinder::Route&gt; route;
+            const bool hit = cache.get(key, route);
+            if (!hit) {
+                route = std::make_shared&lt;const wayfinder::Route&gt;(graph.route(start, next-&gt;class_name, false));
+                cache.put(key, route);
+            }
+            std::cout &lt;&lt; &quot;   request &quot; &lt;&lt; attempt &lt;&lt; &quot;: &quot; &lt;&lt; (hit ? &quot;cache hit  -&gt; &quot; : &quot;cache miss -&gt; &quot;) &lt;&lt; minutes_text(route-&gt;seconds) &lt;&lt; &quot;\n&quot;;
+        }
+        std::cout &lt;&lt; &quot;\nAll steps worked.\n&quot;;
+        return 0;
+    } catch (const std::exception&amp; error) {
+        std::cerr &lt;&lt; &quot;error: &quot; &lt;&lt; error.what() &lt;&lt; &quot;\n&quot;;
+        return 2;
+    }
+}
+</code></pre>
+
+<h4>cpp/include/wayfinder_core.hpp</h4>
+<pre><code>#pragma once
+
+// Small standard-library-only core for the SDSU Wayfinder C++ port.
+// It intentionally keeps the graph schema compatible with the JSON produced
+// by the SDSU graph-building workflow.
+
+#include &lt;algorithm&gt;
+#include &lt;cctype&gt;
+#include &lt;cmath&gt;
+#include &lt;cstddef&gt;
+#include &lt;fstream&gt;
+#include &lt;filesystem&gt;
+#include &lt;functional&gt;
+#include &lt;iomanip&gt;
+#include &lt;iterator&gt;
+#include &lt;limits&gt;
+#include &lt;map&gt;
+#include &lt;memory&gt;
+#include &lt;queue&gt;
+#include &lt;regex&gt;
+#include &lt;sstream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;tuple&gt;
+#include &lt;unordered_map&gt;
+#include &lt;utility&gt;
+#include &lt;variant&gt;
+#include &lt;vector&gt;
+
+namespace wayfinder {
+
+inline std::filesystem::path project_root_from_executable(const char* executable) {
+    auto directory = std::filesystem::absolute(std::filesystem::path(executable)).lexically_normal().parent_path();
+    // .../sdsu-wayfinder/cpp/build[/Release]/program.exe
+    if (directory.filename() == &quot;Release&quot; || directory.filename() == &quot;Debug&quot;) directory = directory.parent_path();
+    return directory.parent_path().parent_path();
+}
+
+class Json {
+public:
+    using array_t = std::vector&lt;Json&gt;;
+    using object_t = std::map&lt;std::string, Json&gt;;
+    using value_t = std::variant&lt;std::nullptr_t, bool, double, std::string, array_t, object_t&gt;;
+
+    Json() : value_(nullptr) {}
+    Json(std::nullptr_t) : value_(nullptr) {}
+    Json(bool value) : value_(value) {}
+    Json(int value) : value_(static_cast&lt;double&gt;(value)) {}
+    Json(std::size_t value) : value_(static_cast&lt;double&gt;(value)) {}
+    Json(double value) : value_(value) {}
+    Json(const char* value) : value_(std::string(value)) {}
+    Json(std::string value) : value_(std::move(value)) {}
+    Json(array_t value) : value_(std::move(value)) {}
+    Json(object_t value) : value_(std::move(value)) {}
+
+    static Json parse(std::string_view text) {
+        struct Parser {
+            std::string_view text;
+            std::size_t pos = 0;
+
+            void whitespace() {
+                while (pos &lt; text.size() &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(text[pos]))) ++pos;
+            }
+
+            char take() {
+                if (pos &gt;= text.size()) throw std::runtime_error(&quot;unexpected end of JSON&quot;);
+                return text[pos++];
+            }
+
+            void expect(char expected) {
+                if (take() != expected) throw std::runtime_error(&quot;invalid JSON punctuation&quot;);
+            }
+
+            Json value() {
+                whitespace();
+                if (pos &gt;= text.size()) throw std::runtime_error(&quot;missing JSON value&quot;);
+                switch (text[pos]) {
+                    case &#x27;n&#x27;: return literal(&quot;null&quot;, Json(nullptr));
+                    case &#x27;t&#x27;: return literal(&quot;true&quot;, Json(true));
+                    case &#x27;f&#x27;: return literal(&quot;false&quot;, Json(false));
+                    case &#x27;&quot;&#x27;: return Json(string());
+                    case &#x27;[&#x27;: return array();
+                    case &#x27;{&#x27;: return object();
+                    default: return number();
+                }
+            }
+
+            Json literal(std::string_view name, Json result) {
+                if (text.substr(pos, name.size()) != name) throw std::runtime_error(&quot;invalid JSON literal&quot;);
+                pos += name.size();
+                return result;
+            }
+
+            std::string string() {
+                expect(&#x27;&quot;&#x27;);
+                std::string result;
+                while (pos &lt; text.size()) {
+                    char c = take();
+                    if (c == &#x27;&quot;&#x27;) return result;
+                    if (c != &#x27;\\&#x27;) {
+                        result.push_back(c);
+                        continue;
+                    }
+                    char escaped = take();
+                    switch (escaped) {
+                        case &#x27;&quot;&#x27;: result.push_back(&#x27;&quot;&#x27;); break;
+                        case &#x27;\\&#x27;: result.push_back(&#x27;\\&#x27;); break;
+                        case &#x27;/&#x27;: result.push_back(&#x27;/&#x27;); break;
+                        case &#x27;b&#x27;: result.push_back(&#x27;\b&#x27;); break;
+                        case &#x27;f&#x27;: result.push_back(&#x27;\f&#x27;); break;
+                        case &#x27;n&#x27;: result.push_back(&#x27;\n&#x27;); break;
+                        case &#x27;r&#x27;: result.push_back(&#x27;\r&#x27;); break;
+                        case &#x27;t&#x27;: result.push_back(&#x27;\t&#x27;); break;
+                        case &#x27;u&#x27;:
+                            // The graph labels are UTF-8 in practice. Keep a
+                            // readable placeholder for uncommon escaped codepoints.
+                            for (int i = 0; i &lt; 4; ++i) take();
+                            result.push_back(&#x27;?&#x27;);
+                            break;
+                        default: throw std::runtime_error(&quot;invalid JSON escape&quot;);
+                    }
+                }
+                throw std::runtime_error(&quot;unterminated JSON string&quot;);
+            }
+
+            Json number() {
+                const std::size_t begin = pos;
+                if (text[pos] == &#x27;-&#x27;) ++pos;
+                while (pos &lt; text.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(text[pos]))) ++pos;
+                if (pos &lt; text.size() &amp;&amp; text[pos] == &#x27;.&#x27;) {
+                    ++pos;
+                    while (pos &lt; text.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(text[pos]))) ++pos;
+                }
+                if (pos &lt; text.size() &amp;&amp; (text[pos] == &#x27;e&#x27; || text[pos] == &#x27;E&#x27;)) {
+                    ++pos;
+                    if (pos &lt; text.size() &amp;&amp; (text[pos] == &#x27;+&#x27; || text[pos] == &#x27;-&#x27;)) ++pos;
+                    while (pos &lt; text.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(text[pos]))) ++pos;
+                }
+                if (begin == pos) throw std::runtime_error(&quot;invalid JSON number&quot;);
+                return Json(std::stod(std::string(text.substr(begin, pos - begin))));
+            }
+
+            Json array() {
+                expect(&#x27;[&#x27;);
+                array_t result;
+                whitespace();
+                if (pos &lt; text.size() &amp;&amp; text[pos] == &#x27;]&#x27;) { ++pos; return Json(std::move(result)); }
+                while (true) {
+                    result.push_back(value());
+                    whitespace();
+                    char separator = take();
+                    if (separator == &#x27;]&#x27;) break;
+                    if (separator != &#x27;,&#x27;) throw std::runtime_error(&quot;invalid JSON array&quot;);
+                }
+                return Json(std::move(result));
+            }
+
+            Json object() {
+                expect(&#x27;{&#x27;);
+                object_t result;
+                whitespace();
+                if (pos &lt; text.size() &amp;&amp; text[pos] == &#x27;}&#x27;) { ++pos; return Json(std::move(result)); }
+                while (true) {
+                    whitespace();
+                    if (pos &gt;= text.size() || text[pos] != &#x27;&quot;&#x27;) throw std::runtime_error(&quot;JSON object key expected&quot;);
+                    std::string key = string();
+                    whitespace();
+                    expect(&#x27;:&#x27;);
+                    result.emplace(std::move(key), value());
+                    whitespace();
+                    char separator = take();
+                    if (separator == &#x27;}&#x27;) break;
+                    if (separator != &#x27;,&#x27;) throw std::runtime_error(&quot;invalid JSON object&quot;);
+                }
+                return Json(std::move(result));
+            }
+        };
+
+        Parser parser{text};
+        Json result = parser.value();
+        parser.whitespace();
+        if (parser.pos != text.size()) throw std::runtime_error(&quot;trailing JSON data&quot;);
+        return result;
+    }
+
+    bool is_null() const { return std::holds_alternative&lt;std::nullptr_t&gt;(value_); }
+    bool is_boolean() const { return std::holds_alternative&lt;bool&gt;(value_); }
+    bool is_number() const { return std::holds_alternative&lt;double&gt;(value_); }
+    bool is_string() const { return std::holds_alternative&lt;std::string&gt;(value_); }
+    bool is_array() const { return std::holds_alternative&lt;array_t&gt;(value_); }
+    bool is_object() const { return std::holds_alternative&lt;object_t&gt;(value_); }
+
+    bool boolean(bool fallback = false) const { return is_boolean() ? std::get&lt;bool&gt;(value_) : fallback; }
+    double number(double fallback = 0.0) const { return is_number() ? std::get&lt;double&gt;(value_) : fallback; }
+    const std::string&amp; string(const std::string&amp; fallback = empty_string()) const {
+        return is_string() ? std::get&lt;std::string&gt;(value_) : fallback;
+    }
+    const array_t&amp; as_array() const { return std::get&lt;array_t&gt;(value_); }
+    array_t&amp; as_array() { return std::get&lt;array_t&gt;(value_); }
+    const object_t&amp; as_object() const { return std::get&lt;object_t&gt;(value_); }
+    object_t&amp; as_object() { return std::get&lt;object_t&gt;(value_); }
+
+    bool contains(const std::string&amp; key) const {
+        return is_object() &amp;&amp; std::get&lt;object_t&gt;(value_).find(key) != std::get&lt;object_t&gt;(value_).end();
+    }
+    const Json&amp; get(const std::string&amp; key) const {
+        if (!is_object()) return null_json();
+        auto it = std::get&lt;object_t&gt;(value_).find(key);
+        return it == std::get&lt;object_t&gt;(value_).end() ? null_json() : it-&gt;second;
+    }
+    Json&amp; operator[](const std::string&amp; key) {
+        if (!is_object()) value_ = object_t{};
+        return std::get&lt;object_t&gt;(value_)[key];
+    }
+    const Json&amp; operator[](const std::string&amp; key) const { return get(key); }
+
+    std::string dump(int indent = -1, int level = 0) const {
+        if (is_null()) return &quot;null&quot;;
+        if (is_boolean()) return boolean() ? &quot;true&quot; : &quot;false&quot;;
+        if (is_number()) {
+            std::ostringstream out;
+            out &lt;&lt; std::setprecision(15) &lt;&lt; number();
+            return out.str();
+        }
+        if (is_string()) return quote(string());
+        const std::string pad = indent &gt;= 0 ? std::string(static_cast&lt;std::size_t&gt;(level * indent), &#x27; &#x27;) : &quot;&quot;;
+        const std::string next_pad = indent &gt;= 0 ? std::string(static_cast&lt;std::size_t&gt;((level + 1) * indent), &#x27; &#x27;) : &quot;&quot;;
+        if (is_array()) {
+            const auto&amp; values = as_array();
+            if (values.empty()) return &quot;[]&quot;;
+            std::string out = &quot;[&quot;;
+            for (std::size_t i = 0; i &lt; values.size(); ++i) {
+                if (i) out += &quot;,&quot;;
+                if (indent &gt;= 0) out += &quot;\n&quot; + next_pad;
+                out += values[i].dump(indent, level + 1);
+            }
+            if (indent &gt;= 0) out += &quot;\n&quot; + pad;
+            return out + &quot;]&quot;;
+        }
+        const auto&amp; values = as_object();
+        if (values.empty()) return &quot;{}&quot;;
+        std::string out = &quot;{&quot;;
+        std::size_t index = 0;
+        for (const auto&amp; [key, value] : values) {
+            if (index++) out += &quot;,&quot;;
+            if (indent &gt;= 0) out += &quot;\n&quot; + next_pad;
+            out += quote(key) + (indent &gt;= 0 ? &quot;: &quot; : &quot;:&quot;) + value.dump(indent, level + 1);
+        }
+        if (indent &gt;= 0) out += &quot;\n&quot; + pad;
+        return out + &quot;}&quot;;
+    }
+
+private:
+    value_t value_;
+
+    static const std::string&amp; empty_string() {
+        static const std::string empty;
+        return empty;
+    }
+    static const Json&amp; null_json() {
+        static const Json null;
+        return null;
+    }
+    static std::string quote(const std::string&amp; value) {
+        std::string out = &quot;\&quot;&quot;;
+        for (unsigned char c : value) {
+            switch (c) {
+                case &#x27;&quot;&#x27;: out += &quot;\\\&quot;&quot;; break;
+                case &#x27;\\&#x27;: out += &quot;\\\\&quot;; break;
+                case &#x27;\b&#x27;: out += &quot;\\b&quot;; break;
+                case &#x27;\f&#x27;: out += &quot;\\f&quot;; break;
+                case &#x27;\n&#x27;: out += &quot;\\n&quot;; break;
+                case &#x27;\r&#x27;: out += &quot;\\r&quot;; break;
+                case &#x27;\t&#x27;: out += &quot;\\t&quot;; break;
+                default: out.push_back(static_cast&lt;char&gt;(c)); break;
+            }
+        }
+        return out + &quot;\&quot;&quot;;
+    }
+};
+
+struct Node {
+    std::string id;
+    std::string label;
+    std::string type;
+    std::string parent_building;
+    double floor = 0.0;
+    double lat = 0.0;
+    double lng = 0.0;
+    bool has_coordinates = false;
+    bool accessible = true;
+};
+
+struct Edge {
+    int source = -1;
+    int target = -1;
+    double seconds = 0.0;
+    std::string kind;
+    bool has_accessible = false;
+    bool accessible = true;
+    Json raw;
+};
+
+struct Route {
+    int start = -1;
+    int goal = -1;
+    double seconds = 0.0;
+    bool accessible_mode = false;
+    std::vector&lt;int&gt; path;
+    int settled = 0;  // nodes taken off the priority queue (search effort)
+};
+
+struct ScheduleItem {
+    std::string class_name;
+    std::string time;
+    int minutes = 0;
+    int sequence = 0;
+};
+
+// A binary search tree ordered by time. It is intentionally a plain BST so
+// the schedule feature demonstrates the requested data structure directly.
+// A sequence number keeps two classes with the same start time distinct while
+// preserving the order in which the user entered them.
+class ScheduleBinarySearchTree {
+    struct TreeNode {
+        ScheduleItem item;
+        std::unique_ptr&lt;TreeNode&gt; left;
+        std::unique_ptr&lt;TreeNode&gt; right;
+
+        explicit TreeNode(ScheduleItem value) : item(std::move(value)) {}
+    };
+
+    std::unique_ptr&lt;TreeNode&gt; root_;
+    int next_sequence_ = 0;
+
+    static bool before(const ScheduleItem&amp; left, const ScheduleItem&amp; right) {
+        if (left.minutes != right.minutes) return left.minutes &lt; right.minutes;
+        return left.sequence &lt; right.sequence;
+    }
+
+    static void insert_node(std::unique_ptr&lt;TreeNode&gt;&amp; node, ScheduleItem item) {
+        if (!node) {
+            node = std::make_unique&lt;TreeNode&gt;(std::move(item));
+            return;
+        }
+        if (before(item, node-&gt;item)) insert_node(node-&gt;left, std::move(item));
+        else insert_node(node-&gt;right, std::move(item));
+    }
+
+    static const TreeNode* next_node(const TreeNode* node, int current_minutes) {
+        const TreeNode* candidate = nullptr;
+        while (node) {
+            if (node-&gt;item.minutes &gt;= current_minutes) {
+                candidate = node;
+                node = node-&gt;left.get();
+            } else {
+                node = node-&gt;right.get();
+            }
+        }
+        return candidate;
+    }
+
+    static void ordered_items(const TreeNode* node, std::vector&lt;ScheduleItem&gt;&amp; output) {
+        if (!node) return;
+        ordered_items(node-&gt;left.get(), output);
+        output.push_back(node-&gt;item);
+        ordered_items(node-&gt;right.get(), output);
+    }
+
+public:
+    void insert(ScheduleItem item) {
+        item.sequence = next_sequence_++;
+        insert_node(root_, std::move(item));
+    }
+
+    const ScheduleItem* next_at_or_after(int current_minutes) const {
+        const TreeNode* result = next_node(root_.get(), current_minutes);
+        return result ? &amp;result-&gt;item : nullptr;
+    }
+
+    std::vector&lt;ScheduleItem&gt; in_order() const {
+        std::vector&lt;ScheduleItem&gt; output;
+        ordered_items(root_.get(), output);
+        return output;
+    }
+};
+
+inline int parse_time_of_day(const std::string&amp; value) {
+    static const std::regex pattern(R&quot;(^\s*(\d{1,2}):(\d{2})\s*([aApP][mM])?\s*$)&quot;);
+    std::smatch match;
+    if (!std::regex_match(value, match, pattern)) {
+        throw std::invalid_argument(&quot;Time must use HH:MM or H:MM AM/PM format.&quot;);
+    }
+    int hour = std::stoi(match[1].str());
+    const int minute = std::stoi(match[2].str());
+    std::string meridiem = match[3].str();
+    std::transform(meridiem.begin(), meridiem.end(), meridiem.begin(), [](unsigned char c) { return static_cast&lt;char&gt;(std::tolower(c)); });
+    if (minute &gt; 59) throw std::invalid_argument(&quot;Schedule minutes must be between 00 and 59.&quot;);
+    if (!meridiem.empty()) {
+        if (hour &lt; 1 || hour &gt; 12) throw std::invalid_argument(&quot;12-hour schedule times must use an hour from 1 to 12.&quot;);
+        if (meridiem == &quot;pm&quot; &amp;&amp; hour != 12) hour += 12;
+        if (meridiem == &quot;am&quot; &amp;&amp; hour == 12) hour = 0;
+    } else if (hour &gt; 23) {
+        throw std::invalid_argument(&quot;24-hour schedule times must use an hour from 00 to 23.&quot;);
+    }
+    return hour * 60 + minute;
+}
+
+inline std::string lower(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast&lt;char&gt;(std::tolower(c)); });
+    return value;
+}
+
+inline double meters_between(double lat1, double lng1, double lat2, double lng2) {
+    constexpr double earth_radius = 6371000.0;
+    constexpr double pi = 3.14159265358979323846;
+    const double p1 = lat1 * pi / 180.0;
+    const double p2 = lat2 * pi / 180.0;
+    const double dp = p2 - p1;
+    const double dl = (lng2 - lng1) * pi / 180.0;
+    const double h = std::sin(dp / 2) * std::sin(dp / 2) + std::cos(p1) * std::cos(p2) * std::sin(dl / 2) * std::sin(dl / 2);
+    return 2.0 * earth_radius * std::asin(std::sqrt(std::min(1.0, h)));
+}
+
+class Graph {
+public:
+    void load(const std::string&amp; filename) {
+        std::ifstream input(filename, std::ios::binary);
+        if (!input) throw std::runtime_error(&quot;cannot open graph: &quot; + filename);
+        raw_.assign(std::istreambuf_iterator&lt;char&gt;(input), std::istreambuf_iterator&lt;char&gt;());
+        document_ = Json::parse(raw_);
+        nodes_.clear();
+        node_index_.clear();
+        for (const auto&amp; item : document_[&quot;nodes&quot;].as_array()) {
+            Node node;
+            node.id = item[&quot;id&quot;].string();
+            node.label = item[&quot;label&quot;].string();
+            node.type = item[&quot;type&quot;].string();
+            node.parent_building = item[&quot;parent_building&quot;].string();
+            node.floor = item[&quot;floor&quot;].number();
+            node.has_coordinates = item[&quot;lat&quot;].is_number() &amp;&amp; item[&quot;lng&quot;].is_number();
+            node.lat = item[&quot;lat&quot;].number();
+            node.lng = item[&quot;lng&quot;].number();
+            node.accessible = !item.contains(&quot;accessible&quot;) || item[&quot;accessible&quot;].boolean(true);
+            node_index_[node.id] = static_cast&lt;int&gt;(nodes_.size());
+            nodes_.push_back(std::move(node));
+        }
+        edges_.clear();
+        adjacency_all_.assign(nodes_.size(), {});
+        fastest_speed_mps_ = document_[&quot;assumptions&quot;][&quot;walking_speed_mps&quot;].number(1.37);
+        for (const auto&amp; item : document_[&quot;edges&quot;].as_array()) {
+            auto source_it = node_index_.find(item[&quot;source&quot;].string());
+            auto target_it = node_index_.find(item[&quot;target&quot;].string());
+            if (source_it == node_index_.end() || target_it == node_index_.end()) continue;
+            Edge edge;
+            edge.source = source_it-&gt;second;
+            edge.target = target_it-&gt;second;
+            edge.seconds = item[&quot;seconds&quot;].number();
+            edge.kind = item[&quot;kind&quot;].string();
+            edge.has_accessible = item.contains(&quot;accessible&quot;) &amp;&amp; !item[&quot;accessible&quot;].is_null();
+            edge.accessible = !edge.has_accessible || item[&quot;accessible&quot;].boolean(true);
+            edge.raw = item;
+            const bool touches_terminal = is_terminal_type(nodes_[edge.source].type) || is_terminal_type(nodes_[edge.target].type);
+            if (!touches_terminal &amp;&amp; edge.seconds &gt; 0 &amp;&amp; nodes_[edge.source].has_coordinates &amp;&amp; nodes_[edge.target].has_coordinates) {
+                fastest_speed_mps_ = std::max(fastest_speed_mps_, meters_between(nodes_[edge.source].lat, nodes_[edge.source].lng, nodes_[edge.target].lat, nodes_[edge.target].lng) / edge.seconds);
+            }
+            const int index = static_cast&lt;int&gt;(edges_.size());
+            edges_.push_back(std::move(edge));
+            adjacency_all_[source_it-&gt;second].push_back(index);
+            adjacency_all_[target_it-&gt;second].push_back(index);
+        }
+        // A building&#x27;s own node stands for &quot;inside this building&quot;: it sits at
+        // the building&#x27;s centre and links to each of its doors. Routes may
+        // start or end there but never pass through it, or it would become a
+        // shortcut from one door to another. reach_radius_ is how far its
+        // farthest door is, which keeps the A* estimate a true lower bound.
+        terminal_.assign(nodes_.size(), 0);
+        reach_radius_.assign(nodes_.size(), 0.0);
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) {
+            if (!is_terminal_type(nodes_[i].type)) continue;
+            terminal_[i] = 1;
+            for (int edge_index : adjacency_all_[i]) {
+                const Edge&amp; edge = edges_[static_cast&lt;std::size_t&gt;(edge_index)];
+                const Node&amp; other = nodes_[static_cast&lt;std::size_t&gt;(edge.source == static_cast&lt;int&gt;(i) ? edge.target : edge.source)];
+                if (nodes_[i].has_coordinates &amp;&amp; other.has_coordinates) {
+                    reach_radius_[i] = std::max(reach_radius_[i], meters_between(nodes_[i].lat, nodes_[i].lng, other.lat, other.lng));
+                } else {
+                    reach_radius_[i] = std::numeric_limits&lt;double&gt;::infinity();  // unknown: no estimate
+                }
+            }
+        }
+        main_component_[0] = largest_component(false);
+        main_component_[1] = largest_component(true);
+
+        // Compact per-mode adjacency lists for the routing inner loop: only
+        // the edges allowed in that mode, stored as (neighbour, seconds).
+        for (int mode = 0; mode &lt; 2; ++mode) {
+            arcs_[mode].assign(nodes_.size(), {});
+            for (const Edge&amp; edge : edges_) {
+                if (!edge_allowed(edge, mode == 1)) continue;
+                arcs_[mode][static_cast&lt;std::size_t&gt;(edge.source)].push_back({edge.target, edge.seconds});
+                arcs_[mode][static_cast&lt;std::size_t&gt;(edge.target)].push_back({edge.source, edge.seconds});
+            }
+        }
+
+        // Flat (x, y) metres around the campus&#x27; mean latitude, so the A*
+        // heuristic needs no trigonometry per call.
+        double lat_sum = 0.0;
+        int with_coordinates = 0;
+        for (const Node&amp; node : nodes_) if (node.has_coordinates) { lat_sum += node.lat; ++with_coordinates; }
+        const double reference_lat = with_coordinates ? lat_sum / with_coordinates : 0.0;
+        constexpr double pi = 3.14159265358979323846;
+        constexpr double earth_radius = 6371000.0;
+        const double x_scale = std::cos(reference_lat * pi / 180.0) * pi / 180.0 * earth_radius;
+        const double y_scale = pi / 180.0 * earth_radius;
+        x_.assign(nodes_.size(), 0.0);
+        y_.assign(nodes_.size(), 0.0);
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) {
+            x_[i] = nodes_[i].lng * x_scale;
+            y_[i] = nodes_[i].lat * y_scale;
+        }
+    }
+
+    // True when the node is on the main (largest) connected piece of the graph
+    // for that mode. A few mapped walkway pieces are not joined to the rest of
+    // campus; a GPS point must never be snapped onto one of them, or no route
+    // could ever leave it.
+    bool in_main_component(int node, bool accessible_mode) const {
+        const auto&amp; flags = main_component_[accessible_mode ? 1 : 0];
+        return node &gt;= 0 &amp;&amp; static_cast&lt;std::size_t&gt;(node) &lt; flags.size() &amp;&amp; flags[static_cast&lt;std::size_t&gt;(node)];
+    }
+
+    // Snap a GPS point to the closest walkway node that routes can leave from.
+    int snap(double lat, double lng, bool accessible_mode, bool paths_only = false) const {
+        int best = -1;
+        double best_distance = std::numeric_limits&lt;double&gt;::infinity();
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) {
+            const Node&amp; node = nodes_[i];
+            const bool type_ok = node.type == &quot;outdoor_path&quot;
+                || (!paths_only &amp;&amp; (node.type == &quot;entrance&quot; || node.type == &quot;entrance_anchor&quot;));
+            if (!type_ok || !node.has_coordinates || (accessible_mode &amp;&amp; !node.accessible)) continue;
+            if (!in_main_component(static_cast&lt;int&gt;(i), accessible_mode)) continue;
+            const double distance = meters_between(lat, lng, node.lat, node.lng);
+            if (distance &lt; best_distance) { best_distance = distance; best = static_cast&lt;int&gt;(i); }
+        }
+        return best;
+    }
+
+    const Json&amp; document() const { return document_; }
+    const std::string&amp; raw() const { return raw_; }
+    const std::vector&lt;Node&gt;&amp; nodes() const { return nodes_; }
+    const std::vector&lt;Edge&gt;&amp; edges() const { return edges_; }
+    const Node&amp; node(int index) const { return nodes_.at(static_cast&lt;std::size_t&gt;(index)); }
+
+    int resolve(const std::string&amp; value) const {
+        auto direct = node_index_.find(value);
+        if (direct != node_index_.end()) return direct-&gt;second;
+        const std::string wanted = lower(value);
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) {
+            if (lower(nodes_[i].id) == wanted || lower(nodes_[i].label) == wanted) return static_cast&lt;int&gt;(i);
+        }
+        throw std::runtime_error(&quot;Unknown node &#x27;&quot; + value + &quot;&#x27;. Use an exact node ID or label from the graph.&quot;);
+    }
+
+    bool edge_allowed(const Edge&amp; edge, bool accessible_mode) const {
+        if (!accessible_mode) return true;
+        return edge.accessible &amp;&amp; edge.kind != &quot;stairs&quot; &amp;&amp; edge.kind != &quot;stairs_connector&quot; &amp;&amp; edge.kind != &quot;mapped_nonaccessible_walk&quot;;
+    }
+
+    // Admissible A* heuristic: straight-line distance divided by the fastest
+    // speed any edge allows, so it can never overestimate the remaining time.
+    // The flat projection differs from the great-circle distance by well under
+    // 0.1% across campus; multiplying by 0.999 keeps it a safe lower bound.
+    //
+    // A building&#x27;s own node reaches its doors without walking (it sits at the
+    // building&#x27;s centre), so when the current node or the goal is one, the
+    // estimate leaves out that building&#x27;s reach to its farthest door:
+    // max(0, distance - reach(current) - reach(goal)) / speed.
+    double heuristic(int current, int goal) const {
+        if (!nodes_[current].has_coordinates || !nodes_[goal].has_coordinates) return 0.0;
+        const double dx = x_[static_cast&lt;std::size_t&gt;(current)] - x_[static_cast&lt;std::size_t&gt;(goal)];
+        const double dy = y_[static_cast&lt;std::size_t&gt;(current)] - y_[static_cast&lt;std::size_t&gt;(goal)];
+        const double meters = 0.999 * std::sqrt(dx * dx + dy * dy) - reach_radius_[static_cast&lt;std::size_t&gt;(current)]
+                            - reach_radius_[static_cast&lt;std::size_t&gt;(goal)];
+        return meters &gt; 0.0 ? meters / std::max(1.37, fastest_speed_mps_) : 0.0;
+    }
+
+    // Node types that routes may start or end at but never pass through.
+    static bool is_terminal_type(const std::string&amp; type) { return type == &quot;building&quot;; }
+    bool is_terminal(int node) const { return terminal_[static_cast&lt;std::size_t&gt;(node)] != 0; }
+
+    double fastest_speed_mps() const { return fastest_speed_mps_; }
+
+    Route shortest_path(int start, int goal, bool accessible_mode) const {
+        const double infinity = std::numeric_limits&lt;double&gt;::infinity();
+        std::vector&lt;double&gt; distance(nodes_.size(), infinity);
+        std::vector&lt;int&gt; previous(nodes_.size(), -1);
+        using QueueItem = std::tuple&lt;double, double, int&gt;;
+        std::priority_queue&lt;QueueItem, std::vector&lt;QueueItem&gt;, std::greater&lt;QueueItem&gt;&gt; queue;
+        distance[start] = 0.0;
+        queue.emplace(heuristic(start, goal), 0.0, start);
+        int settled = 0;
+        const auto&amp; arcs = arcs_[accessible_mode ? 1 : 0];
+        while (!queue.empty()) {
+            auto [priority, current_distance, current] = queue.top();
+            queue.pop();
+            if (current_distance != distance[current]) continue;  // stale entry (lazy deletion)
+            ++settled;
+            if (current == goal) break;
+            if (current != start &amp;&amp; terminal_[static_cast&lt;std::size_t&gt;(current)]) continue;  // no passing through a building&#x27;s node
+            for (const Arc&amp; arc : arcs[static_cast&lt;std::size_t&gt;(current)]) {
+                const int neighbor = arc.to;
+                const double candidate = current_distance + arc.seconds;
+                if (candidate &lt; distance[neighbor]) {
+                    distance[neighbor] = candidate;
+                    previous[neighbor] = current;
+                    queue.emplace(candidate + heuristic(neighbor, goal), candidate, neighbor);
+                }
+            }
+        }
+        if (!std::isfinite(distance[goal])) throw std::runtime_error(&quot;No route exists from &#x27;&quot; + nodes_[start].id + &quot;&#x27; to &#x27;&quot; + nodes_[goal].id + &quot;&#x27;.&quot;);
+        Route result{start, goal, distance[goal], accessible_mode, {}, settled};
+        for (int current = goal; current != -1; current = previous[current]) result.path.push_back(current);
+        std::reverse(result.path.begin(), result.path.end());
+        return result;
+    }
+
+    Route route(const std::string&amp; start_value, const std::string&amp; goal_value, bool accessible_mode) const {
+        return shortest_path(resolve(start_value), resolve(goal_value), accessible_mode);
+    }
+
+    // Fastest allowed edge between two neighbouring nodes (there can be
+    // parallel edges). Only the left node&#x27;s adjacency list is scanned, so this
+    // is O(degree) rather than O(E); the list keeps edges in file order, so
+    // ties resolve exactly as a full scan would.
+    const Edge* cheapest_edge(int left, int right, bool accessible_mode) const {
+        const Edge* best = nullptr;
+        if (left &lt; 0 || static_cast&lt;std::size_t&gt;(left) &gt;= adjacency_all_.size()) return nullptr;
+        for (int edge_index : adjacency_all_[static_cast&lt;std::size_t&gt;(left)]) {
+            const Edge&amp; edge = edges_[static_cast&lt;std::size_t&gt;(edge_index)];
+            if (!edge_allowed(edge, accessible_mode)) continue;
+            if (!((edge.source == left &amp;&amp; edge.target == right) || (edge.source == right &amp;&amp; edge.target == left))) continue;
+            if (!best || edge.seconds &lt; best-&gt;seconds) best = &amp;edge;
+        }
+        return best;
+    }
+
+    int nearest(double lat, double lng, const std::function&lt;bool(const Node&amp;)&gt;&amp; accept) const {
+        int best = -1;
+        double best_distance = std::numeric_limits&lt;double&gt;::infinity();
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) {
+            if (!nodes_[i].has_coordinates || !accept(nodes_[i])) continue;
+            const double distance = meters_between(lat, lng, nodes_[i].lat, nodes_[i].lng);
+            if (distance &lt; best_distance) { best_distance = distance; best = static_cast&lt;int&gt;(i); }
+        }
+        return best;
+    }
+
+private:
+    Json document_;
+    std::string raw_;
+    std::vector&lt;Node&gt; nodes_;
+    std::vector&lt;Edge&gt; edges_;
+    std::unordered_map&lt;std::string, int&gt; node_index_;
+    std::vector&lt;std::vector&lt;int&gt;&gt; adjacency_all_;
+    struct Arc { int to; double seconds; };
+    std::vector&lt;std::vector&lt;Arc&gt;&gt; arcs_[2];   // [0] standard, [1] step-free
+    std::vector&lt;double&gt; x_, y_;               // projected node positions (m)
+    std::vector&lt;char&gt; terminal_;              // 1 = start/end only (a building&#x27;s own node)
+    std::vector&lt;double&gt; reach_radius_;        // terminal: distance to its farthest door (m)
+    double fastest_speed_mps_ = 1.37;
+    std::vector&lt;char&gt; main_component_[2];
+
+    // Iterative depth-first search with an explicit stack: label every
+    // connected piece of the graph (respecting the step-free edge rule) and
+    // return a flag per node that is set for the largest piece.
+    std::vector&lt;char&gt; largest_component(bool accessible_mode) const {
+        std::vector&lt;int&gt; component(nodes_.size(), -1);
+        std::vector&lt;int&gt; sizes;
+        std::vector&lt;int&gt; stack;
+        for (std::size_t seed = 0; seed &lt; nodes_.size(); ++seed) {
+            if (component[seed] != -1 || terminal_[seed]) continue;  // buildings join the piece that reaches them
+            const int id = static_cast&lt;int&gt;(sizes.size());
+            sizes.push_back(0);
+            component[seed] = id;
+            stack.push_back(static_cast&lt;int&gt;(seed));
+            while (!stack.empty()) {
+                const int current = stack.back();
+                stack.pop_back();
+                ++sizes[static_cast&lt;std::size_t&gt;(id)];
+                if (terminal_[static_cast&lt;std::size_t&gt;(current)]) continue;  // reachable, but not a way through
+                for (int edge_index : adjacency_all_[static_cast&lt;std::size_t&gt;(current)]) {
+                    const Edge&amp; edge = edges_[static_cast&lt;std::size_t&gt;(edge_index)];
+                    if (!edge_allowed(edge, accessible_mode)) continue;
+                    const int neighbor = edge.source == current ? edge.target : edge.source;
+                    if (component[static_cast&lt;std::size_t&gt;(neighbor)] == -1) {
+                        component[static_cast&lt;std::size_t&gt;(neighbor)] = id;
+                        stack.push_back(neighbor);
+                    }
+                }
+            }
+        }
+        const int biggest = sizes.empty() ? -1 : static_cast&lt;int&gt;(std::max_element(sizes.begin(), sizes.end()) - sizes.begin());
+        std::vector&lt;char&gt; flags(nodes_.size(), 0);
+        for (std::size_t i = 0; i &lt; nodes_.size(); ++i) flags[i] = component[i] == biggest;
+        return flags;
+    }
+};
+
+inline Json cli_result(const Graph&amp; graph, const Route&amp; route) {
+    Json::array_t path;
+    for (int index : route.path) path.emplace_back(graph.node(index).id);
+    return Json(Json::object_t{
+        {&quot;start&quot;, Json(Json::object_t{{&quot;id&quot;, graph.node(route.start).id}, {&quot;label&quot;, graph.node(route.start).label}})},
+        {&quot;goal&quot;, Json(Json::object_t{{&quot;id&quot;, graph.node(route.goal).id}, {&quot;label&quot;, graph.node(route.goal).label}})},
+        {&quot;path&quot;, Json(std::move(path))},
+        {&quot;estimated_seconds&quot;, Json(std::round(route.seconds * 10.0) / 10.0)},
+        {&quot;weight_unit&quot;, graph.document()[&quot;weight_unit&quot;].string(&quot;seconds&quot;)},
+        {&quot;accessible_mode&quot;, Json(route.accessible_mode)},
+    });
+}
+
+} // namespace wayfinder
+</code></pre>
+
+<h4>cpp/include/containers.hpp</h4>
+<pre><code>#pragma once
+
+// Two small containers used by the Wayfinder server.
+//
+//   LruCache&lt;K, V&gt;  least-recently-used cache = hand-written doubly linked
+//                   list (recency order) + std::unordered_map (key -&gt; list
+//                   node). get/put/evict are all O(1) on average.
+//   WorkQueue&lt;T&gt;    bounded FIFO queue (std::queue) shared by threads. The
+//                   accept loop pushes sockets, worker threads pop them in
+//                   arrival order.
+
+#include &lt;condition_variable&gt;
+#include &lt;cstddef&gt;
+#include &lt;mutex&gt;
+#include &lt;queue&gt;
+#include &lt;stdexcept&gt;
+#include &lt;unordered_map&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+namespace wayfinder {
+
+template &lt;class K, class V&gt;
+class LruCache {
+    // One node of the doubly linked list. head_ is the most recently used
+    // entry, tail_ the least recently used one (the next to be evicted).
+    struct Entry {
+        K key;
+        V value;
+        Entry* prev = nullptr;
+        Entry* next = nullptr;
+        Entry(K k, V v) : key(std::move(k)), value(std::move(v)) {}
+    };
+
+    Entry* head_ = nullptr;
+    Entry* tail_ = nullptr;
+    std::unordered_map&lt;K, Entry*&gt; index_;
+    std::size_t capacity_;
+    std::size_t hits_ = 0;
+    std::size_t misses_ = 0;
+    std::size_t evictions_ = 0;
+
+    void unlink(Entry* entry) {
+        if (entry-&gt;prev) entry-&gt;prev-&gt;next = entry-&gt;next; else head_ = entry-&gt;next;
+        if (entry-&gt;next) entry-&gt;next-&gt;prev = entry-&gt;prev; else tail_ = entry-&gt;prev;
+        entry-&gt;prev = entry-&gt;next = nullptr;
+    }
+
+    void push_front(Entry* entry) {
+        entry-&gt;prev = nullptr;
+        entry-&gt;next = head_;
+        if (head_) head_-&gt;prev = entry;
+        head_ = entry;
+        if (!tail_) tail_ = entry;
+    }
+
+public:
+    explicit LruCache(std::size_t capacity) : capacity_(capacity) {
+        if (capacity == 0) throw std::invalid_argument(&quot;LruCache capacity must be at least 1.&quot;);
+    }
+    ~LruCache() { clear(); }
+    LruCache(const LruCache&amp;) = delete;
+    LruCache&amp; operator=(const LruCache&amp;) = delete;
+
+    // Copy the cached value into `out` and mark it most recently used.
+    bool get(const K&amp; key, V&amp; out) {
+        auto it = index_.find(key);
+        if (it == index_.end()) { ++misses_; return false; }
+        ++hits_;
+        Entry* entry = it-&gt;second;
+        unlink(entry);
+        push_front(entry);
+        out = entry-&gt;value;
+        return true;
+    }
+
+    // Insert or replace; evicts the least recently used entry when full.
+    void put(const K&amp; key, V value) {
+        auto it = index_.find(key);
+        if (it != index_.end()) {
+            Entry* entry = it-&gt;second;
+            entry-&gt;value = std::move(value);
+            unlink(entry);
+            push_front(entry);
+            return;
+        }
+        if (index_.size() &gt;= capacity_) {
+            Entry* victim = tail_;
+            unlink(victim);
+            index_.erase(victim-&gt;key);
+            delete victim;
+            ++evictions_;
+        }
+        Entry* entry = new Entry(key, std::move(value));
+        push_front(entry);
+        index_.emplace(key, entry);
+    }
+
+    bool contains(const K&amp; key) const { return index_.find(key) != index_.end(); }
+
+    void clear() {
+        Entry* entry = head_;
+        while (entry) {
+            Entry* next = entry-&gt;next;
+            delete entry;
+            entry = next;
+        }
+        head_ = tail_ = nullptr;
+        index_.clear();
+    }
+
+    // Keys from most to least recently used (walks the linked list).
+    std::vector&lt;K&gt; keys_by_recency() const {
+        std::vector&lt;K&gt; keys;
+        for (const Entry* entry = head_; entry; entry = entry-&gt;next) keys.push_back(entry-&gt;key);
+        return keys;
+    }
+
+    std::size_t size() const { return index_.size(); }
+    std::size_t capacity() const { return capacity_; }
+    std::size_t hits() const { return hits_; }
+    std::size_t misses() const { return misses_; }
+    std::size_t evictions() const { return evictions_; }
+};
+
+template &lt;class T&gt;
+class WorkQueue {
+    std::queue&lt;T&gt; items_;
+    std::size_t capacity_;
+    bool closed_ = false;
+    mutable std::mutex mutex_;
+    std::condition_variable ready_;
+
+public:
+    explicit WorkQueue(std::size_t capacity) : capacity_(capacity) {
+        if (capacity == 0) throw std::invalid_argument(&quot;WorkQueue capacity must be at least 1.&quot;);
+    }
+
+    // Enqueue at the back. Returns false (and leaves `item` with the caller)
+    // when the queue is full or closed, so the caller can reject the work.
+    bool try_push(T item) {
+        {
+            std::lock_guard&lt;std::mutex&gt; lock(mutex_);
+            if (closed_ || items_.size() &gt;= capacity_) return false;
+            items_.push(std::move(item));
+        }
+        ready_.notify_one();
+        return true;
+    }
+
+    // Block until an item is available, then dequeue from the front.
+    // Returns false once the queue is closed and empty.
+    bool pop(T&amp; out) {
+        std::unique_lock&lt;std::mutex&gt; lock(mutex_);
+        ready_.wait(lock, [this] { return closed_ || !items_.empty(); });
+        if (items_.empty()) return false;
+        out = std::move(items_.front());
+        items_.pop();
+        return true;
+    }
+
+    void close() {
+        {
+            std::lock_guard&lt;std::mutex&gt; lock(mutex_);
+            closed_ = true;
+        }
+        ready_.notify_all();
+    }
+
+    std::size_t size() const {
+        std::lock_guard&lt;std::mutex&gt; lock(mutex_);
+        return items_.size();
+    }
+    std::size_t capacity() const { return capacity_; }
+};
+
+}  // namespace wayfinder
+</code></pre>
+
+<h4>cpp/include/algorithms.hpp</h4>
+<pre><code>#pragma once
+
+// Hand-written sorting and searching algorithms used by the Wayfinder.
+//
+//   merge_sort         stable O(n log n) sort; ranks search results and orders
+//                      nearest-restroom candidates by distance
+//   lower_bound_index  binary search, O(log n); finds where a prefix starts
+//                      in the sorted search index
+
+#include &lt;cstddef&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+namespace wayfinder::algo {
+
+namespace detail {
+
+template &lt;class T, class Less&gt;
+void merge_sort_range(std::vector&lt;T&gt;&amp; items, std::vector&lt;T&gt;&amp; buffer, std::size_t lo, std::size_t hi, Less&amp; less) {
+    if (hi - lo &lt; 2) return;
+    const std::size_t mid = lo + (hi - lo) / 2;
+    merge_sort_range(items, buffer, lo, mid, less);
+    merge_sort_range(items, buffer, mid, hi, less);
+    if (!less(items[mid], items[mid - 1])) return;  // halves already in order
+
+    // Merge the two sorted halves into the buffer. Taking from the left half
+    // on ties is what makes the sort stable.
+    std::size_t left = lo, right = mid, out = lo;
+    while (left &lt; mid &amp;&amp; right &lt; hi) {
+        if (less(items[right], items[left])) buffer[out++] = std::move(items[right++]);
+        else buffer[out++] = std::move(items[left++]);
+    }
+    while (left &lt; mid) buffer[out++] = std::move(items[left++]);
+    while (right &lt; hi) buffer[out++] = std::move(items[right++]);
+    for (std::size_t i = lo; i &lt; hi; ++i) items[i] = std::move(buffer[i]);
+}
+
+}  // namespace detail
+
+// Stable top-down merge sort. Time O(n log n), extra space O(n).
+// `less(a, b)` must return true when a belongs before b.
+template &lt;class T, class Less&gt;
+void merge_sort(std::vector&lt;T&gt;&amp; items, Less less) {
+    if (items.size() &lt; 2) return;
+    std::vector&lt;T&gt; buffer(items.size());
+    detail::merge_sort_range(items, buffer, 0, items.size(), less);
+}
+
+// Binary search: index of the first element that is NOT less than `key`
+// (items.size() if there is none). `items` must already be sorted by `less`.
+// Time O(log n).
+template &lt;class T, class Key, class Less&gt;
+std::size_t lower_bound_index(const std::vector&lt;T&gt;&amp; items, const Key&amp; key, Less less) {
+    std::size_t lo = 0, hi = items.size();
+    while (lo &lt; hi) {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        if (less(items[mid], key)) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+}  // namespace wayfinder::algo
+</code></pre>
+
+<h4>cpp/include/place_search.hpp</h4>
+<pre><code>#pragma once
+
+// Server-side place search for the &quot;To&quot; box.
+//
+// At start-up every searchable place contributes one or more keys (room
+// number, room digits, building code, building name). The keys are sorted
+// once with our merge sort. A query then uses binary search (lower bound) to
+// jump to the first key that starts with the typed text and reads forward
+// while the prefix still matches: O(log K + matches) instead of scanning all
+// places. Only when the prefix pass finds fewer results than requested do we
+// fall back to a linear substring scan. Results are ranked with merge sort by
+// score (high first) and then by a natural label order (GMCS 2 &lt; GMCS 10).
+//
+// The scoring rules are the same ones the browser uses in offline demo mode
+// (frontend/js/app.js searchPlaces), so both modes rank results identically.
+
+#include &quot;algorithms.hpp&quot;
+#include &quot;wayfinder_core.hpp&quot;
+
+#include &lt;cctype&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+#include &lt;vector&gt;
+
+namespace wayfinder {
+
+struct SearchHit {
+    int node = -1;
+    int score = 0;
+};
+
+class PlaceSearchIndex {
+public:
+    enum class KeyKind { RoomId, RoomDigits, BuildingCode, BuildingName };
+    struct Key {
+        std::string text;
+        KeyKind kind;
+        int node;
+    };
+
+    // Upper-case letters and digits only: &quot;gmcs-314&quot; -&gt; &quot;GMCS314&quot;.
+    static std::string norm(const std::string&amp; value) {
+        std::string out;
+        for (unsigned char c : value) {
+            if (std::isalnum(c)) out.push_back(static_cast&lt;char&gt;(std::toupper(c)));
+        }
+        return out;
+    }
+
+    // &quot;Geology Math and Computer Science (GMCS)&quot; -&gt; &quot;GMCS&quot;; &quot;&quot; if no code.
+    static std::string building_code(const std::string&amp; label) {
+        std::size_t end = label.size();
+        while (end &gt; 0 &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(label[end - 1]))) --end;
+        if (end &lt; 3 || label[end - 1] != &#x27;)&#x27;) return &quot;&quot;;
+        const std::size_t open = label.rfind(&#x27;(&#x27;, end - 1);
+        if (open == std::string::npos) return &quot;&quot;;
+        const std::string code = label.substr(open + 1, end - 1 - open - 1);
+        if (code.empty() || code.size() &gt; 10 || !std::isupper(static_cast&lt;unsigned char&gt;(code[0]))) return &quot;&quot;;
+        for (unsigned char c : code) {
+            if (!(std::isupper(c) || std::isdigit(c) || c == &#x27;/&#x27; || c == &#x27;&amp;&#x27; || c == &#x27;-&#x27;)) return &quot;&quot;;
+        }
+        return code;
+    }
+
+    // Case-insensitive order in which digit runs compare as numbers.
+    static bool natural_less(const std::string&amp; a, const std::string&amp; b) {
+        std::size_t i = 0, j = 0;
+        while (i &lt; a.size() &amp;&amp; j &lt; b.size()) {
+            const unsigned char ca = static_cast&lt;unsigned char&gt;(a[i]);
+            const unsigned char cb = static_cast&lt;unsigned char&gt;(b[j]);
+            if (std::isdigit(ca) &amp;&amp; std::isdigit(cb)) {
+                std::size_t i2 = i, j2 = j;
+                while (i2 &lt; a.size() &amp;&amp; a[i2] == &#x27;0&#x27;) ++i2;
+                while (j2 &lt; b.size() &amp;&amp; b[j2] == &#x27;0&#x27;) ++j2;
+                std::size_t i3 = i2, j3 = j2;
+                while (i3 &lt; a.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(a[i3]))) ++i3;
+                while (j3 &lt; b.size() &amp;&amp; std::isdigit(static_cast&lt;unsigned char&gt;(b[j3]))) ++j3;
+                if (i3 - i2 != j3 - j2) return i3 - i2 &lt; j3 - j2;
+                const int cmp = a.compare(i2, i3 - i2, b, j2, j3 - j2);
+                if (cmp != 0) return cmp &lt; 0;
+                i = i3;
+                j = j3;
+                continue;
+            }
+            const int la = std::tolower(ca), lb = std::tolower(cb);
+            if (la != lb) return la &lt; lb;
+            ++i;
+            ++j;
+        }
+        if ((a.size() - i) != (b.size() - j)) return (a.size() - i) &lt; (b.size() - j);
+        return a &lt; b;  // deterministic final tie-break
+    }
+
+    explicit PlaceSearchIndex(const Graph&amp; graph) : graph_(&amp;graph) {
+        const auto&amp; nodes = graph.nodes();
+        for (std::size_t i = 0; i &lt; nodes.size(); ++i) {
+            const Node&amp; node = nodes[i];
+            if (node.type == &quot;building&quot;) building_by_id_[node.id] = static_cast&lt;int&gt;(i);
+            if (node.type == &quot;room&quot; &amp;&amp; !node.parent_building.empty()) ++room_count_[node.parent_building];
+        }
+        for (std::size_t i = 0; i &lt; nodes.size(); ++i) {
+            const Node&amp; node = nodes[i];
+            const int index = static_cast&lt;int&gt;(i);
+            if (node.type == &quot;room&quot;) {
+                places_.push_back(index);
+                const std::string id = norm(node.label);
+                keys_.push_back({id, KeyKind::RoomId, index});
+                std::size_t letters = 0;
+                while (letters &lt; id.size() &amp;&amp; std::isalpha(static_cast&lt;unsigned char&gt;(id[letters]))) ++letters;
+                if (letters &gt; 0 &amp;&amp; letters &lt; id.size()) keys_.push_back({id.substr(letters), KeyKind::RoomDigits, index});
+            } else if (node.type == &quot;building&quot;) {
+                places_.push_back(index);
+                const std::string code = norm(building_code(node.label));
+                if (!code.empty()) keys_.push_back({code, KeyKind::BuildingCode, index});
+                keys_.push_back({lower(node.label), KeyKind::BuildingName, index});
+            } else if (node.type == &quot;restroom&quot; || node.type == &quot;building_level&quot;) {
+                places_.push_back(index);
+            }
+        }
+        algo::merge_sort(keys_, [](const Key&amp; a, const Key&amp; b) { return a.text &lt; b.text; });
+    }
+
+    // Ranked search using the sorted key index (binary search), falling back
+    // to a linear substring scan only when needed.
+    std::vector&lt;SearchHit&gt; search(const std::string&amp; query, std::size_t limit = 8, bool* used_linear_scan = nullptr) const {
+        if (used_linear_scan) *used_linear_scan = false;
+        const Query q = make_query(query);
+        if (q.nq.empty() || limit == 0) return {};
+
+        std::unordered_map&lt;int, int&gt; best;  // node -&gt; best score
+        auto keep = [&amp;](int node, int score) {
+            int&amp; slot = best[node];
+            if (score &gt; slot) slot = score;
+        };
+        scan_prefix(q.nq, [&amp;](const Key&amp; key) {
+            switch (key.kind) {
+                case KeyKind::RoomId: keep(key.node, key.text == q.nq ? 100 : 90); break;
+                case KeyKind::RoomDigits: if (std::isdigit(static_cast&lt;unsigned char&gt;(q.nq[0]))) keep(key.node, 80); break;
+                case KeyKind::BuildingCode:
+                    if (key.text == q.nq) keep(key.node, 98);
+                    else if (q.nq.size() &gt;= 2) keep(key.node, 75);
+                    break;
+                case KeyKind::BuildingName: break;
+            }
+        });
+        scan_prefix(q.ql, [&amp;](const Key&amp; key) {
+            if (key.kind == KeyKind::BuildingName) keep(key.node, 70);
+        });
+
+        std::vector&lt;SearchHit&gt; hits;
+        if (best.size() &gt;= limit) {
+            // Every prefix hit scores &gt;= 70 and every substring-only hit
+            // scores &lt;= 63, so the prefix hits already contain the top results.
+            for (const auto&amp; [node, score] : best) hits.push_back({node, score + building_bonus(node)});
+        } else {
+            if (used_linear_scan) *used_linear_scan = true;
+            hits = linear_hits(q);
+        }
+        rank(hits);
+        if (hits.size() &gt; limit) hits.resize(limit);
+        return hits;
+    }
+
+    // Reference implementation: score every place one by one, O(P). Used by
+    // the tests to prove the indexed search returns exactly the same results.
+    std::vector&lt;SearchHit&gt; search_linear(const std::string&amp; query, std::size_t limit = 8) const {
+        const Query q = make_query(query);
+        if (q.nq.empty() || limit == 0) return {};
+        std::vector&lt;SearchHit&gt; hits = linear_hits(q);
+        rank(hits);
+        if (hits.size() &gt; limit) hits.resize(limit);
+        return hits;
+    }
+
+    const std::vector&lt;Key&gt;&amp; keys() const { return keys_; }
+    std::size_t place_count() const { return places_.size(); }
+
+private:
+    struct Query {
+        std::string nq;  // normalised (upper-case alphanumerics)
+        std::string ql;  // trimmed lower-case text
+        bool wants_restroom = false;
+    };
+
+    const Graph* graph_;
+    std::vector&lt;Key&gt; keys_;
+    std::vector&lt;int&gt; places_;
+    std::unordered_map&lt;std::string, int&gt; room_count_;
+    std::unordered_map&lt;std::string, int&gt; building_by_id_;
+
+    static Query make_query(const std::string&amp; raw) {
+        Query q;
+        q.nq = norm(raw);
+        std::size_t begin = 0, end = raw.size();
+        while (begin &lt; end &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(raw[begin]))) ++begin;
+        while (end &gt; begin &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(raw[end - 1]))) --end;
+        q.ql = lower(raw.substr(begin, end - begin));
+        for (const char* prefix : {&quot;rest&quot;, &quot;bath&quot;, &quot;toil&quot;, &quot;wc&quot;, &quot;loo&quot;, &quot;wash&quot;, &quot;lav&quot;, &quot;men&quot;, &quot;women&quot;}) {
+            if (q.ql.rfind(prefix, 0) == 0) q.wants_restroom = true;
+        }
+        return q;
+    }
+
+    // Binary search to the first key &gt;= prefix, then walk forward while the
+    // keys still start with the prefix.
+    template &lt;class Visit&gt;
+    void scan_prefix(const std::string&amp; prefix, Visit visit) const {
+        if (prefix.empty()) return;
+        std::size_t i = algo::lower_bound_index(keys_, prefix, [](const Key&amp; key, const std::string&amp; value) { return key.text &lt; value; });
+        for (; i &lt; keys_.size() &amp;&amp; keys_[i].text.compare(0, prefix.size(), prefix) == 0; ++i) visit(keys_[i]);
+    }
+
+    int building_bonus(int node) const {
+        const Node&amp; n = graph_-&gt;node(node);
+        if (n.type != &quot;building&quot;) return 0;
+        auto it = room_count_.find(n.id);
+        return it != room_count_.end() &amp;&amp; it-&gt;second &gt; 0 ? 3 : 0;
+    }
+
+    int score(int index, const Query&amp; q) const {
+        const Node&amp; n = graph_-&gt;node(index);
+        int s = 0;
+        if (n.type == &quot;room&quot;) {
+            const std::string id = norm(n.label);
+            std::size_t letters = 0;
+            while (letters &lt; id.size() &amp;&amp; std::isalpha(static_cast&lt;unsigned char&gt;(id[letters]))) ++letters;
+            const std::string digits = id.substr(letters);
+            if (id == q.nq) s = 100;
+            else if (id.rfind(q.nq, 0) == 0) s = 90;
+            else if (std::isdigit(static_cast&lt;unsigned char&gt;(q.nq[0])) &amp;&amp; digits.rfind(q.nq, 0) == 0) s = 80;
+            else if (id.find(q.nq) != std::string::npos) s = 55;
+        } else if (n.type == &quot;building&quot;) {
+            const std::string code = norm(building_code(n.label));
+            const std::string name = lower(n.label);
+            if (!code.empty() &amp;&amp; code == q.nq) s = 98;
+            else if (!code.empty() &amp;&amp; code.rfind(q.nq, 0) == 0 &amp;&amp; q.nq.size() &gt;= 2) s = 75;
+            else if (name.rfind(q.ql, 0) == 0) s = 70;
+            else if (q.ql.size() &gt;= 3 &amp;&amp; name.find(q.ql) != std::string::npos) s = 60;
+            if (s) s += building_bonus(index);
+        } else if (n.type == &quot;restroom&quot;) {
+            if (q.wants_restroom) {
+                s = 40;
+                auto it = building_by_id_.find(n.parent_building);
+                if (it != building_by_id_.end()) {
+                    const std::string building = lower(graph_-&gt;node(it-&gt;second).label);
+                    std::size_t start = 0;
+                    while (start &lt;= q.ql.size()) {
+                        std::size_t space = q.ql.find(&#x27; &#x27;, start);
+                        if (space == std::string::npos) space = q.ql.size();
+                        const std::string word = q.ql.substr(start, space - start);
+                        if (word.size() &gt; 2 &amp;&amp; building.find(word) != std::string::npos) { s += 20; break; }
+                        start = space + 1;
+                    }
+                }
+            }
+        } else if (n.type == &quot;building_level&quot;) {
+            if (q.ql.size() &gt;= 3 &amp;&amp; lower(n.label).find(q.ql) != std::string::npos) s = 45;
+        }
+        return s;
+    }
+
+    std::vector&lt;SearchHit&gt; linear_hits(const Query&amp; q) const {
+        std::vector&lt;SearchHit&gt; hits;
+        for (int index : places_) {
+            const int s = score(index, q);
+            if (s) hits.push_back({index, s});
+        }
+        return hits;
+    }
+
+    void rank(std::vector&lt;SearchHit&gt;&amp; hits) const {
+        const Graph&amp; graph = *graph_;
+        algo::merge_sort(hits, [&amp;graph](const SearchHit&amp; a, const SearchHit&amp; b) {
+            if (a.score != b.score) return a.score &gt; b.score;
+            const std::string&amp; la = graph.node(a.node).label;
+            const std::string&amp; lb = graph.node(b.node).label;
+            if (natural_less(la, lb)) return true;
+            if (natural_less(lb, la)) return false;
+            return a.node &lt; b.node;
+        });
+    }
+};
+
+}  // namespace wayfinder
+</code></pre>
+
+<h4>cpp/server.cpp</h4>
+<pre><code>// SDSU Wayfinder HTTP server: sockets + a fixed worker pool.
+// Request handling itself lives in include/server_core.hpp.
+#include &quot;include/server_core.hpp&quot;
+
+#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;sstream&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX  // keep windows.h from defining min/max macros
+#endif
+#include &lt;winsock2.h&gt;
+#include &lt;ws2tcpip.h&gt;
+#pragma comment(lib, &quot;Ws2_32.lib&quot;)
+using socket_type = SOCKET;
+#else
+#include &lt;arpa/inet.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;unistd.h&gt;
+using socket_type = int;
+#endif
+
+namespace {
+
+using wayfinder::Graph;
+using wayfinder::server::HttpResponse;
+using wayfinder::server::ServerState;
+
+void close_socket(socket_type socket) {
+#ifdef _WIN32
+    closesocket(socket);
+#else
+    close(socket);
+#endif
+}
+void send_all(socket_type client, const std::string&amp; data) {
+    std::size_t sent = 0;
+    while (sent &lt; data.size()) {
+#ifdef _WIN32
+        const int count = ::send(client, data.data() + sent, static_cast&lt;int&gt;(data.size() - sent), 0);
+#else
+        const int count = static_cast&lt;int&gt;(::send(client, data.data() + sent, data.size() - sent, 0));
+#endif
+        if (count &lt;= 0) return;
+        sent += static_cast&lt;std::size_t&gt;(count);
+    }
+}
+void respond(socket_type client, const HttpResponse&amp; reply) {
+    const int status = reply.status;
+    const std::string reason = status == 200 ? &quot;OK&quot; : status == 400 ? &quot;Bad Request&quot; : status == 404 ? &quot;Not Found&quot;
+        : status == 405 ? &quot;Method Not Allowed&quot; : status == 503 ? &quot;Service Unavailable&quot; : &quot;Internal Server Error&quot;;
+    std::ostringstream headers;
+    headers &lt;&lt; &quot;HTTP/1.1 &quot; &lt;&lt; status &lt;&lt; &quot; &quot; &lt;&lt; reason &lt;&lt; &quot;\r\n&quot;
+            &lt;&lt; &quot;Content-Type: &quot; &lt;&lt; reply.content_type &lt;&lt; &quot;\r\n&quot;
+            &lt;&lt; &quot;Content-Length: &quot; &lt;&lt; reply.body.size() &lt;&lt; &quot;\r\n&quot;
+            &lt;&lt; &quot;Access-Control-Allow-Origin: *\r\n&quot;
+            &lt;&lt; &quot;Cache-Control: no-store\r\nConnection: close\r\n\r\n&quot;;
+    send_all(client, headers.str() + reply.body);
+}
+
+void handle_client(socket_type client, ServerState&amp; state) {
+    char buffer[65536]{};
+#ifdef _WIN32
+    const int length = recv(client, buffer, sizeof(buffer) - 1, 0);
+#else
+    const int length = static_cast&lt;int&gt;(recv(client, buffer, sizeof(buffer) - 1, 0));
+#endif
+    if (length &gt; 0) respond(client, wayfinder::server::handle_request(state, std::string(buffer, static_cast&lt;std::size_t&gt;(length))));
+    close_socket(client);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &amp;wsa) != 0) return 2;
+#endif
+    try {
+        const auto project_root = wayfinder::project_root_from_executable(argv[0]);
+        std::string graph_file = (project_root / &quot;backend&quot; / &quot;sdsu_campus_graph.json&quot;).string();
+        std::string frontend_dir = (project_root / &quot;frontend&quot;).string();
+        std::string host = &quot;127.0.0.1&quot;;
+        int port = 8000;
+        for (int i = 1; i &lt; argc; ++i) {
+            const std::string argument = argv[i];
+            if (argument == &quot;--graph&quot; &amp;&amp; i + 1 &lt; argc) graph_file = argv[++i];
+            else if (argument == &quot;--frontend&quot; &amp;&amp; i + 1 &lt; argc) frontend_dir = argv[++i];
+            else if (argument == &quot;--host&quot; &amp;&amp; i + 1 &lt; argc) host = argv[++i];
+            else if (argument == &quot;--port&quot; &amp;&amp; i + 1 &lt; argc) {
+                try { port = std::stoi(argv[++i]); } catch (const std::exception&amp;) { port = -1; }
+                if (port &lt; 1 || port &gt; 65535) throw std::invalid_argument(&quot;--port must be a number from 1 to 65535.&quot;);
+            }
+            else throw std::invalid_argument(&quot;unknown or incomplete option &#x27;&quot; + argument + &quot;&#x27; (use --graph, --frontend, --host, --port)&quot;);
+        }
+        Graph graph;
+        graph.load(graph_file);
+        const std::size_t worker_count = std::clamp&lt;std::size_t&gt;(std::thread::hardware_concurrency(), 2, 8);
+        ServerState state(graph, std::filesystem::path(frontend_dir), worker_count);
+        // FIFO queue of accepted connections waiting for a worker.
+        wayfinder::WorkQueue&lt;socket_type&gt; pending(128);
+        state.queued_connections = [&amp;pending] { return pending.size(); };
+
+        socket_type server = ::socket(AF_INET, SOCK_STREAM, 0);
+#ifdef _WIN32
+        if (server == INVALID_SOCKET) throw std::runtime_error(&quot;socket() failed&quot;);
+#else
+        if (server &lt; 0) throw std::runtime_error(&quot;socket() failed&quot;);
+#endif
+        int reuse = 1;
+        setsockopt(server, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast&lt;const char*&gt;(&amp;reuse), sizeof(reuse));
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(static_cast&lt;unsigned short&gt;(port));
+        address.sin_addr.s_addr = host == &quot;0.0.0.0&quot; ? htonl(INADDR_ANY) : inet_addr(host.c_str());
+        if (bind(server, reinterpret_cast&lt;sockaddr*&gt;(&amp;address), sizeof(address)) &lt; 0) throw std::runtime_error(&quot;bind() failed: is port &quot; + std::to_string(port) + &quot; already in use?&quot;);
+        if (listen(server, 32) &lt; 0) throw std::runtime_error(&quot;listen() failed&quot;);
+
+        // Fixed pool of worker threads. Each one takes the oldest waiting
+        // connection from the FIFO queue, answers it, and goes back for more.
+        std::vector&lt;std::thread&gt; workers;
+        for (std::size_t i = 0; i &lt; worker_count; ++i) {
+            workers.emplace_back([&amp;state, &amp;pending] {
+                socket_type client{};
+                while (pending.pop(client)) {
+                    try { handle_client(client, state); } catch (...) { close_socket(client); }
+                }
+            });
+        }
+        std::cout &lt;&lt; &quot;SDSU Wayfinder C++ server on http://&quot; &lt;&lt; host &lt;&lt; &quot;:&quot; &lt;&lt; port
+                  &lt;&lt; &quot; (&quot; &lt;&lt; worker_count &lt;&lt; &quot; workers, &quot; &lt;&lt; state.search.keys().size() &lt;&lt; &quot; search keys)\n&quot; &lt;&lt; std::flush;
+        while (true) {
+            sockaddr_in client_address{};
+#ifdef _WIN32
+            int length = sizeof(client_address);
+#else
+            socklen_t length = sizeof(client_address);
+#endif
+            socket_type client = accept(server, reinterpret_cast&lt;sockaddr*&gt;(&amp;client_address), &amp;length);
+#ifdef _WIN32
+            if (client == INVALID_SOCKET) continue;
+#else
+            if (client &lt; 0) continue;
+#endif
+            if (!pending.try_push(client)) {
+                // Queue full: refuse politely instead of piling up threads.
+                respond(client, wayfinder::server::json_error(503, &quot;Server busy, please retry.&quot;));
+                close_socket(client);
+            }
+        }
+    } catch (const std::exception&amp; error) {
+        std::cerr &lt;&lt; &quot;wayfinder_server: &quot; &lt;&lt; error.what() &lt;&lt; &quot;\n&quot;;
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return 2;
+    }
+}
+</code></pre>

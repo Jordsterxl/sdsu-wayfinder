@@ -9,10 +9,11 @@ See the main `README.md` for build, usage, data structures and tests.
 | `include/algorithms.hpp` | Merge sort and binary search |
 | `include/place_search.hpp` | Sorted search index used by `/api/search` |
 | `include/server_core.hpp` | All HTTP endpoints and error handling, with no socket code, so the tests can call them directly |
+| `main.cpp` | End-to-end demo: one schedule through hash table, BST, search, A* and the LRU cache (`wayfinder_demo`, also run by ctest) |
 | `server.cpp` | Sockets, worker threads, start-up options |
 | `gmcs_route.cpp` | Command-line router |
 | `build_demo_data.cpp` | Writes `frontend/js/demo-data.js` (offline snapshot) |
-| `tests/` | `test_data_structures`, `test_server`, `test_backend` (run with `ctest`), `benchmark` |
+| `tests/` | `test_data_structures`, `test_server`, `test_backend` (run with `ctest`, with the demo), `benchmark` |
 
 ```powershell
 cmake -S cpp -B cpp/build
