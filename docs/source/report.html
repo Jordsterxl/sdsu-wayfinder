@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SDSU Wayfinder: Technical Report</title>
+<style>
+  @page { size: Letter; margin: 0; }
+  :root { --red:#A6192E; --ink:#1d1d1f; --muted:#5b5f66; --rule:#d9dbe0; --soft:#f5f5f7; --code:#f3f4f6; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body { font-family: "Bitstream Charter", Charter, Georgia, serif; font-size: 11pt; line-height: 1.38; color: var(--ink); }
+  .page { width: 8.5in; height: 11in; padding: 0.55in 0.7in 0.6in; position: relative; overflow: hidden; page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .foot { position: absolute; left: 0.7in; right: 0.7in; bottom: 0.3in; display: flex; justify-content: space-between;
+          font: 8pt Inter, sans-serif; color: var(--muted); border-top: 0.6pt solid var(--rule); padding-top: 4pt; }
+  h1, h2, h3, .sans, th, figcaption, .kpi, .tag { font-family: Inter, "DejaVu Sans", sans-serif; }
+  h1 { font-size: 21pt; line-height: 1.15; margin: 0 0 4pt; letter-spacing: -0.2pt; font-weight: 700; }
+  h2 { font-size: 13pt; margin: 12pt 0 4pt; font-weight: 700; color: var(--ink); }
+  h2 .num { color: var(--red); margin-right: 5pt; }
+  h3 { font-size: 10.5pt; margin: 9pt 0 2pt; font-weight: 650; }
+  p { margin: 0 0 6pt; }
+  .sub { font: 10pt Inter, sans-serif; color: var(--muted); margin-bottom: 10pt; }
+  .eyebrow { font: 600 8pt Inter, sans-serif; letter-spacing: 1.2pt; text-transform: uppercase; color: var(--red); margin-bottom: 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin: 0 0 2pt; }
+  code, pre { font-family: "DejaVu Sans Mono", monospace; }
+  code { font-size: 8.6pt; background: var(--code); padding: 0 2pt; border-radius: 2pt; }
+  td code { font-size: 7.8pt; }
+  pre { font-size: 7.6pt; line-height: 1.35; background: var(--code); border-left: 2.5pt solid var(--red); padding: 5pt 7pt; margin: 3pt 0 7pt; white-space: pre; overflow: hidden; }
+  pre .c { color: #6b7280; } pre .k { color: #7c1d2a; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.9pt; line-height: 1.3; margin: 3pt 0 8pt; }
+  th { text-align: left; font-size: 8pt; font-weight: 650; color: var(--muted); border-bottom: 1pt solid var(--ink); padding: 3pt 5pt 3pt 0; }
+  td { vertical-align: top; border-bottom: 0.5pt solid var(--rule); padding: 3pt 6pt 3pt 0; }
+  td:first-child { font-weight: bold; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .pass { color: #116b3a; font-weight: bold; }
+  figure { margin: 4pt 0 8pt; }
+  figcaption { font-size: 8pt; color: var(--muted); margin-top: 3pt; line-height: 1.35; }
+  figcaption b { color: var(--ink); }
+  img { display: block; width: 100%; border: 0.6pt solid var(--rule); border-radius: 3pt; }
+  .row { display: flex; gap: 12pt; }
+  .row > * { flex: 1; min-width: 0; }
+  .kpis { display: flex; gap: 0; border-top: 0.6pt solid var(--rule); border-bottom: 0.6pt solid var(--rule); margin: 6pt 0 8pt; }
+  .kpi { flex: 1; padding: 6pt 0 5pt; text-align: center; border-right: 0.6pt solid var(--rule); }
+  .kpi:last-child { border-right: 0; }
+  .kpi b { display: block; font-size: 14pt; color: var(--red); line-height: 1.1; }
+  .kpi span { font-size: 7.5pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6pt; }
+  .obj td:first-child { width: 17pt; color: var(--red); }
+  .note { font-size: 9.6pt; background: var(--soft); border-radius: 3pt; padding: 6pt 8pt; margin: 4pt 0 8pt; }
+  .tag { font-size: 7pt; font-weight: 600; color: var(--red); border: 0.6pt solid var(--red); border-radius: 2pt; padding: 0 2pt; white-space: nowrap; }
+  .small { font-size: 9.6pt; }
+  svg text { font-family: Inter, sans-serif; }
+</style>
+</head>
+<body>
+
+<!-- ============================== PAGE 1 ============================== -->
+<section class="page">
+  <div class="eyebrow">CS 210 Final Project · Technical Report</div>
+  <h1>SDSU Wayfinder: fastest walking routes to any SDSU classroom, inside and out</h1>
+  <div class="sub" id="byline">CS 210 · Fall 2026 · C++17 application with a browser front end</div>
+
+  <h2><span class="num">1</span>Introduction</h2>
+  <p>Finding a classroom at San Diego State is harder than finding its building. Campus maps stop at the
+  front door, but SDSU is built on a slope. GMCS is entered at ground level <i>between</i> floors 2 and 3, the
+  Library has basement connections, and some doors can only be reached by stairs. A wheelchair user can even be sent to an
+  entrance they cannot use. SDSU Wayfinder answers one
+  question: <i>what is the fastest way from where I am to room X?</i> It covers the walk across campus, the
+  entrance, and the stairs or elevator inside.</p>
+
+  <h2><span class="num">2</span>Problem statement</h2>
+  <p>Given a start (GPS position, map point, building or room) and a destination (room, building or restroom),
+  find the route with the <b>smallest walking time</b> through a combined outdoor and indoor network, optionally
+  with <b>no stairs</b>, and explain it as directions. The campus graph, built from SDSU's public map data, has
+  <b>12,818 nodes</b> (walkway points every ~1.5 m, entrances, stairs, 199 rooms, 111 restrooms, 76 buildings) and
+  <b>28,931 edges</b> weighted in seconds. Answers must be interactive, many users may ask at once, and no input,
+  however malformed, may crash the server.</p>
+
+  <h2><span class="num">3</span>Objectives</h2>
+  <table class="obj">
+    <tr><th></th><th>Objective</th><th>How it is measured</th><th>Result</th></tr>
+    <tr><td>1</td><td>Exactly fastest routes</td><td>A* time = independent Dijkstra time</td><td class="pass">1,566 / 1,566 equal</td></tr>
+    <tr><td>2</td><td>Step-free routes that never use stairs</td><td>Every hop of step-free routes checked</td><td class="pass">5,963 hops, 0 stairs</td></tr>
+    <tr><td>3</td><td>Find places by typing ("gmcs 3", "lh")</td><td>Indexed search = linear search</td><td class="pass">13,488 / 13,488 equal</td></tr>
+    <tr><td>4</td><td>Route to the next class from a schedule</td><td>BST answer = brute-force scan</td><td class="pass">1,000 / 1,000</td></tr>
+    <tr><td>5</td><td>Interactive speed (target &lt; 50 ms)</td><td>Route request time, 200 trips</td><td class="pass">2.6 ms; 0.014 ms cached</td></tr>
+    <tr><td>6</td><td>Never crash; explain bad input</td><td>Malformed or invalid requests</td><td class="pass">25 / 25 get 4xx + message</td></tr>
+    <tr><td>7</td><td>Every CS 210 data structure in a real role</td><td>Section 6</td><td class="pass">9 structures</td></tr>
+  </table>
+
+  <figure>
+    <div class="row" style="gap:8pt">
+      <img src="img/route.jpg" style="flex:1.1; width:auto; min-width:0">
+      <img src="img/floors.jpg" style="flex:0.92; width:auto; min-width:0">
+    </div>
+    <figcaption><b>Figure 1.</b> Left: GPS start near the Student Union → GMCS 313 in 5 min. Right: the route enters GMCS at ground level (between floors 2 and 3), then takes the stairs to floor 3.</figcaption>
+  </figure>
+  <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>1 / 5</span></div>
+</section>
+
+<!-- ============================== PAGE 2 ============================== -->
+<section class="page">
+  <h2 style="margin-top:0"><span class="num">4</span>System architecture</h2>
+  <figure style="margin-top:2pt; margin-bottom:2pt">
+  <svg viewBox="0 0 720 372" width="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b5f66"/></marker>
+    </defs>
+    <style>
+      .band { fill:#f5f5f7; } .bl { font-size:9px; font-weight:700; fill:#A6192E; letter-spacing:.6px; }
+      .bf { font-size:8px; fill:#5b5f66; }
+      .box { fill:#fff; stroke:#1d1d1f; stroke-width:1; } .boxr { fill:#fff; stroke:#A6192E; stroke-width:1.4; }
+      .t { font-size:10px; font-weight:650; fill:#1d1d1f; } .s { font-size:8px; fill:#5b5f66; }
+      .ln { stroke:#5b5f66; stroke-width:1.1; fill:none; marker-end:url(#ar); }
+      .cell { fill:#fbe9ec; stroke:#A6192E; stroke-width:.8; } .chip { fill:#f5f5f7; stroke:#c9ccd2; stroke-width:.7; }
+      .ds { font-size:7.6px; font-weight:700; fill:#A6192E; }
+    </style>
+    <!-- bands -->
+    <rect class="band" x="0" y="4" width="720" height="62" rx="4"/>
+    <rect class="band" x="0" y="80" width="720" height="68" rx="4"/>
+    <rect class="band" x="0" y="162" width="720" height="62" rx="4"/>
+    <rect class="band" x="0" y="238" width="720" height="78" rx="4"/>
+    <rect class="band" x="0" y="330" width="720" height="40" rx="4"/>
+    <text class="bl" x="10" y="24">CLIENT</text><text class="bf" x="10" y="36">frontend/js</text>
+    <text class="bl" x="10" y="100">TRANSPORT</text><text class="bf" x="10" y="112">server.cpp</text>
+    <text class="bl" x="10" y="182">REQUESTS</text><text class="bf" x="10" y="194">server_core.hpp</text>
+    <text class="bl" x="10" y="258">CORE</text><text class="bf" x="10" y="270">header-only</text>
+    <text class="bl" x="10" y="350">DATA &amp;</text><text class="bl" x="10" y="361">TOOLS</text>
+
+    <!-- client -->
+    <rect class="box" x="100" y="12" width="400" height="46" rx="4"/>
+    <text class="t" x="112" y="30">Browser app: Leaflet map, search box, directions, floor stacks</text>
+    <text class="s" x="112" y="45">app.js · api.js (fetch + timeouts) · directions.js (turn-by-turn) · building.js</text>
+    <rect class="box" x="520" y="12" width="190" height="46" rx="4"/>
+    <text class="t" x="532" y="30">Offline snapshot</text>
+    <text class="s" x="532" y="45">demo-data.js: 778 routes if no server</text>
+    <path class="ln" d="M300 58 L300 88"/>
+    <text class="s" x="306" y="74">HTTP GET /api/…</text>
+
+    <!-- transport -->
+    <rect class="box" x="100" y="90" width="150" height="50" rx="4"/>
+    <text class="t" x="112" y="108">accept() loop</text>
+    <text class="s" x="112" y="122">one thread; never blocks</text>
+    <text class="s" x="112" y="133">on slow requests</text>
+    <path class="ln" d="M250 115 L282 115"/>
+    <rect class="boxr" x="285" y="90" width="210" height="50" rx="4"/>
+    <text class="t" x="297" y="106">WorkQueue</text><text class="ds" x="360" y="106">FIFO QUEUE</text>
+    <rect class="cell" x="297" y="114" width="22" height="16"/><rect class="cell" x="321" y="114" width="22" height="16"/><rect class="cell" x="345" y="114" width="22" height="16"/><rect class="cell" x="369" y="114" width="22" height="16"/>
+    <rect x="393" y="114" width="22" height="16" fill="#fff" stroke="#c9ccd2" stroke-dasharray="2 2"/>
+    <text class="s" x="421" y="121">bounded 128;</text><text class="s" x="421" y="131">full → 503</text>
+    <path class="ln" d="M495 115 L527 115"/>
+    <rect class="box" x="530" y="90" width="180" height="50" rx="4"/>
+    <text class="t" x="542" y="106">Worker threads ×N</text>
+    <text class="s" x="542" y="121">pop oldest connection,</text><text class="s" x="542" y="132">answer, repeat</text>
+    <path class="ln" d="M620 140 L620 170"/>
+
+    <!-- requests -->
+    <rect class="box" x="100" y="170" width="610" height="46" rx="4"/>
+    <text class="t" x="112" y="187">handle_request(): parse → validate → endpoint → JSON (errors: 400 · 404 · 405)</text>
+    <rect class="chip" x="112" y="195" width="58" height="14" rx="7"/><text class="s" x="121" y="205">/route</text>
+    <rect class="chip" x="176" y="195" width="58" height="14" rx="7"/><text class="s" x="184" y="205">/search</text>
+    <rect class="chip" x="240" y="195" width="62" height="14" rx="7"/><text class="s" x="248" y="205">/nearest</text>
+    <rect class="chip" x="308" y="195" width="96" height="14" rx="7"/><text class="s" x="316" y="205">/schedule/next</text>
+    <rect class="chip" x="410" y="195" width="58" height="14" rx="7"/><text class="s" x="419" y="205">/places</text>
+    <rect class="chip" x="474" y="195" width="58" height="14" rx="7"/><text class="s" x="483" y="205">/health</text>
+    <text class="s" x="542" y="205">+ static files</text>
+    <path class="ln" d="M165 216 L165 246"/><path class="ln" d="M330 216 L330 246"/><path class="ln" d="M535 216 L535 246"/><path class="ln" d="M650 216 L650 246"/>
+
+    <!-- core -->
+    <rect class="boxr" x="100" y="246" width="135" height="62" rx="4"/>
+    <text class="t" x="110" y="262">LruCache</text>
+    <text class="ds" x="110" y="275">LINKED LIST + HASH</text>
+    <text class="s" x="110" y="288">256 recent routes;</text><text class="s" x="110" y="299">hit skips A* and JSON</text>
+    <path class="ln" d="M235 277 L250 277"/><text class="s" x="232" y="270">miss</text>
+    <rect class="boxr" x="252" y="246" width="205" height="62" rx="4"/>
+    <text class="t" x="262" y="262">Graph</text>
+    <text class="ds" x="262" y="275">HASH TABLE · GRAPH · ARRAYS</text>
+    <text class="s" x="262" y="288">A* with PRIORITY QUEUE (min-heap)</text>
+    <text class="s" x="262" y="299">DFS with STACK · GPS snap</text>
+    <rect class="boxr" x="472" y="246" width="128" height="62" rx="4"/>
+    <text class="t" x="482" y="262">PlaceSearchIndex</text>
+    <text class="ds" x="482" y="275">SORTED ARRAY</text>
+    <text class="s" x="482" y="288">binary search prefix,</text><text class="s" x="482" y="299">merge-sort ranking</text>
+    <rect class="boxr" x="612" y="246" width="98" height="62" rx="4"/>
+    <text class="t" x="622" y="262">Schedule</text>
+    <text class="ds" x="622" y="275">BINARY SEARCH TREE</text>
+    <text class="s" x="622" y="288">next class at or</text><text class="s" x="622" y="299">after "now"</text>
+
+    <!-- data -->
+    <rect class="box" x="252" y="336" width="205" height="28" rx="4"/>
+    <text class="t" x="262" y="354">sdsu_campus_graph.json (13 MB)</text>
+    <path class="ln" d="M355 336 L355 310"/><text class="s" x="361" y="327">load once at start-up</text>
+    <rect class="box" x="100" y="336" width="135" height="28" rx="4"/>
+    <text class="t" x="110" y="354">gmcs_route (CLI)</text>
+    <rect class="box" x="472" y="336" width="238" height="28" rx="4"/>
+    <text class="t" x="482" y="354">build_demo_data → demo-data.js</text>
+  </svg>
+  <figcaption><b>Figure 2.</b> Components and request flow. Red boxes hold the course data structures (named in capitals).
+  Everything below the transport layer is shared by the server, the command-line router and the tests.</figcaption>
+  </figure>
+
+  <h2><span class="num">5</span>Implementation design</h2>
+  <table>
+    <tr><th style="width:27%">File</th><th>Responsibility</th><th class="n">Lines</th></tr>
+    <tr><td><code>include/wayfinder_core.hpp</code></td><td>JSON parser, <code>Graph</code> (load, id lookup, A*, DFS, GPS snap), schedule BST</td><td class="n">688</td></tr>
+    <tr><td><code>include/server_core.hpp</code></td><td>Every endpoint, input validation and error mapping, with no socket code</td><td class="n">436</td></tr>
+    <tr><td><code>include/place_search.hpp</code></td><td>Sorted search keys, prefix search, ranking</td><td class="n">284</td></tr>
+    <tr><td><code>include/containers.hpp</code></td><td><code>LruCache</code> (own doubly linked list) and <code>WorkQueue</code> (thread-safe FIFO)</td><td class="n">177</td></tr>
+    <tr><td><code>include/algorithms.hpp</code></td><td>Merge sort and binary search (hand-written templates)</td><td class="n">63</td></tr>
+    <tr><td><code>server.cpp</code>, <code>gmcs_route.cpp</code></td><td>Sockets and worker pool; command-line router</td><td class="n">196</td></tr>
+    <tr><td><code>frontend/js/*.js</code></td><td>Map UI, search box, directions, floor diagrams, offline fallback</td><td class="n">1,722</td></tr>
+  </table>
+  <p><b>Request lifecycle.</b> The accept loop only accepts and enqueues, so a slow request never blocks new
+  connections. A worker pops the oldest connection; for a route, it looks up <code>mode|start|goal</code> in the LRU
+  cache. On a miss, ids become array indexes through the hash table (or a GPS point snaps to the nearest walkway), A* runs over
+  the adjacency lists, and the result is serialized once, stored and sent.</p>
+  <p><b>Design decisions.</b> (1) The graph is <i>immutable after loading</i>, so threads share it without locks; only the cache has
+  a mutex, and A* runs outside it. (2) <i>Handlers are separate from sockets</i>, so tests run the exact production code,
+  error paths included. (3) A <i>header-only, standard-library-only core</i> builds with MSVC, g++ and clang and is shared by the server, CLI
+  and tests. (4) <i>Input is validated at the edge</i>: bad input → 400, unknown place → 404.</p>
+<pre><span class="c">// server.cpp: fixed worker pool fed by the bounded FIFO queue</span>
+<span class="k">for</span> (std::size_t i = 0; i &lt; worker_count; ++i)
+    workers.emplace_back([&amp;] { socket_type c{}; <span class="k">while</span> (pending.pop(c)) handle_client(c, state); });
+<span class="k">while</span> (true) {                                   <span class="c">// accept loop: enqueue or refuse</span>
+    socket_type client = accept(server, ...);
+    <span class="k">if</span> (!pending.try_push(client)) respond(client, json_error(503, <span class="k">"Server busy, please retry."</span>)); }</pre>
+  <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>2 / 5</span></div>
+</section>
+
+<!-- ============================== PAGE 3 ============================== -->
+<section class="page">
+  <h2 style="margin-top:0"><span class="num">6</span>Data structures and algorithms</h2>
+  <p class="small" style="margin-bottom:3pt">Each structure fits the operation the app performs most often at that point, compared with the obvious alternative.</p>
+  <table>
+    <tr><th style="width:17%">Structure</th><th style="width:37%">Role in Wayfinder</th><th>Why this one</th></tr>
+    <tr><td>Array<br><span class="tag">std::vector</span></td><td>Nodes, edges, A*'s <code>distance[]</code> and <code>previous[]</code>, route paths</td><td>Nodes are numbered 0…V−1, so per-node state is O(1) by index in contiguous memory.</td></tr>
+    <tr><td>Hash table<br><span class="tag">unordered_map</span></td><td>Node id → index; cache key → list node; search de-duplication</td><td>Requests name places by string id: O(1) average instead of a 12,818-node scan or O(log V) tree map.</td></tr>
+    <tr><td>Graph<br><span class="tag">adjacency lists</span></td><td>The campus network: edge lists per node, plus a compact (neighbour, seconds) list per mode</td><td>Sparse (E ≈ 2.3 V): a matrix would need 164 M cells. Lists cost O(V+E) and keep parallel edges (stairs <i>and</i> elevator).</td></tr>
+    <tr><td>Priority queue<br><span class="tag">binary heap</span></td><td>A* open set, ordered by time so far + estimate</td><td>A* repeatedly needs the minimum: O(log V) push/pop versus an O(V) scan. No decrease-key, so stale entries are skipped on pop.</td></tr>
+    <tr><td>Binary search tree<br><span class="tag">hand-written</span></td><td>Class schedule keyed by (start minute, entry order)</td><td>"Next class at or after now" is a <i>ceiling</i> query: one root-to-leaf path. In-order walk = the sorted day.</td></tr>
+    <tr><td>Linked list<br><span class="tag">hand-written, doubly</span></td><td>Recency order inside the LRU route cache</td><td>Move-to-front on a hit and evict-from-tail are O(1) pointer changes (a vector shifts O(n)); the hash table finds the node.</td></tr>
+    <tr><td>Queue<br><span class="tag">FIFO, std::queue</span></td><td>Accepted connections waiting for a worker thread</td><td>First come, first served; the bound gives back-pressure (503) instead of one new thread per request.</td></tr>
+    <tr><td>Stack<br><span class="tag">vector as stack</span></td><td>Iterative DFS that labels the largest connected walkway network</td><td>GPS must snap onto the connected network; an explicit stack avoids recursion up to 12,818 deep.</td></tr>
+    <tr><td>Sorted array</td><td>509 search keys: room numbers, digits, building codes and names</td><td>Sorted once, searched per keystroke: binary search finds the prefix in O(log K).</td></tr>
+  </table>
+
+  <div class="row" style="gap:14pt">
+    <div>
+      <h3>A* search <span class="sans small" style="color:var(--muted);font-weight:400">wayfinder_core.hpp</span></h3>
+      <p class="small">h(n) = straight-line distance ÷ the fastest speed any edge allows. It never overestimates
+      (<i>admissible</i>), so the goal's time is optimal when it is popped. The first version divided by walking
+      speed instead, and comparing against Dijkstra showed it gave slower routes in 9% of tests.</p>
+<pre><span class="k">while</span> (!queue.empty()) {
+  <span class="k">auto</span> [f, g, u] = queue.top(); queue.pop();
+  <span class="k">if</span> (g != distance[u]) <span class="k">continue</span>; <span class="c">// stale</span>
+  <span class="k">if</span> (u == goal) <span class="k">break</span>;
+  <span class="k">for</span> (<span class="k">const</span> Arc&amp; a : arcs[u]) {
+    <span class="k">double</span> c = g + a.seconds;
+    <span class="k">if</span> (c &lt; distance[a.to]) {
+      distance[a.to] = c; previous[a.to] = u;
+      queue.emplace(c + h(a.to, goal), c, a.to);
+}}}</pre>
+    </div>
+    <div>
+      <h3>LRU cache <span class="sans small" style="color:var(--muted);font-weight:400">containers.hpp</span></h3>
+      <svg viewBox="0 0 300 92" width="100%">
+        <style>.n{fill:#fff;stroke:#A6192E;stroke-width:1.2}.h{fill:#f5f5f7;stroke:#c9ccd2}.tt{font-size:9px;fill:#1d1d1f}.ss{font-size:7.5px;fill:#5b5f66}.l{stroke:#5b5f66;stroke-width:1;fill:none}</style>
+        <rect class="h" x="2" y="4" width="296" height="22" rx="3"/>
+        <text class="ss" x="8" y="18">hash map (key = mode, start, goal  →  pointer to its list node)</text>
+        <text class="ss" x="4" y="44">head</text><text class="ss" x="276" y="44">tail</text>
+        <rect class="n" x="20" y="52" width="70" height="26" rx="3"/><text class="tt" x="28" y="69">newest</text>
+        <rect class="n" x="115" y="52" width="70" height="26" rx="3"/><text class="tt" x="126" y="69">…</text>
+        <rect class="n" x="210" y="52" width="70" height="26" rx="3"/><text class="tt" x="218" y="69">evict next</text>
+        <path class="l" d="M90 60 L115 60 M115 70 L90 70 M185 60 L210 60 M185 70 L210 70"/>
+        <path class="l" d="M60 26 L55 52 M150 26 L150 52 M245 26 L245 52" stroke-dasharray="2 2"/>
+      </svg>
+<pre><span class="k">bool</span> get(<span class="k">const</span> K&amp; key, V&amp; out) {
+  <span class="k">auto</span> it = index_.find(key); <span class="c">// hash: O(1)</span>
+  <span class="k">if</span> (it == index_.end()) <span class="k">return false</span>;
+  Entry* e = it-&gt;second;
+  unlink(e); push_front(e);    <span class="c">// list: O(1)</span>
+  out = e-&gt;value; <span class="k">return true</span>;
+}</pre>
+    </div>
+  </div>
+  <h3>Searching and sorting</h3>
+  <p class="small"><b>Binary search</b> (<code>lower_bound_index</code>) jumps to the first key ≥ the typed prefix, then reads
+  forward while keys match: O(log K + m). If too few results match by prefix, a <b>linear substring scan</b> fills the list
+  ("lib" in "Love Library"); every prefix hit outranks every substring hit, so this is exact. Our stable <b>merge sort</b>
+  sorts the keys, ranks results (score, then GMCS 2 before GMCS 10), and orders restroom candidates by distance before the
+  8 closest are routed with A*. We wrote it instead of calling <code>std::sort</code> because equal scores must keep a fixed
+  order (stability), and because the course asks for the algorithm itself. It is verified against <code>std::stable_sort</code>
+  and is within 15% of its speed on a million integers.</p>
+  <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>3 / 5</span></div>
+</section>
+
+<!-- ============================== PAGE 4 ============================== -->
+<section class="page">
+  <h2 style="margin-top:0"><span class="num">7</span>Time and space complexity</h2>
+  <p class="small" style="margin-bottom:3pt">V = 12,818 nodes, E = 28,931 edges, K = 509 search keys, P = 389 searchable places, m = matches,
+  n = classes, h = BST height, C = 256 cache entries. Measured column: <code>cpp/build/benchmark</code>, optimized g++ 13 build,
+  200–300 random trips each.</p>
+  <table>
+    <tr><th style="width:27%">Operation</th><th>Time</th><th>Extra space</th><th class="n">Measured</th></tr>
+    <tr><td>Load graph + build structures</td><td>O(V + E) parse, hash inserts, DFS ×2</td><td>O(V + E)</td><td class="n">176 ms, once</td></tr>
+    <tr><td>Route: A*</td><td>O((V + E) log V) worst case</td><td>O(V)</td><td class="n">0.50 ms</td></tr>
+    <tr><td>Route: full request, miss</td><td>A* + O(L) path rows (L = path length)</td><td>O(V)</td><td class="n">2.64 ms</td></tr>
+    <tr><td>Route: full request, cache hit</td><td>O(1) average + copy of the response text</td><td>O(C · response)</td><td class="n">0.014 ms</td></tr>
+    <tr><td>Id → node</td><td>O(1) average</td><td>O(V)</td><td class="n">–</td></tr>
+    <tr><td>Edge between two path nodes</td><td>O(degree): was O(E) before this project</td><td>O(1)</td><td class="n">–</td></tr>
+    <tr><td>Next class (BST)</td><td>O(h): O(log n) expected, O(n) worst</td><td>O(n)</td><td class="n">0.13 µs</td></tr>
+    <tr><td>Place search</td><td>O(log K + m), or O(P) fallback; rank O(m log m)</td><td>O(K)</td><td class="n">17 µs</td></tr>
+    <tr><td>Nearest restroom (R = 111)</td><td>O(V + R log R) to collect and sort, + 8 × A*</td><td>O(R)</td><td class="n">≈ 5 ms</td></tr>
+    <tr><td>GPS snap</td><td>O(V) linear scan</td><td>O(1)</td><td class="n">0.33 ms</td></tr>
+    <tr><td>Merge sort, 1 M ints</td><td>O(n log n), stable</td><td>O(n) buffer</td><td class="n">103 ms</td></tr>
+  </table>
+
+  <figure>
+  <svg viewBox="0 0 720 196" width="100%" xmlns="http://www.w3.org/2000/svg">
+    <style>.lab{font-size:10px;fill:#1d1d1f;font-weight:600}.sub2{font-size:8.5px;fill:#5b5f66}.val{font-size:9px;fill:#1d1d1f;font-variant-numeric:tabular-nums}.ax{font-size:8px;fill:#5b5f66}.g{stroke:#e5e7eb;stroke-width:1}</style>
+    <!-- log scale: x = 230 + 90*log10(us/0.1) ; 0.1us -> 230, 10,000us -> 680 -->
+    <g>
+      <line class="g" x1="230" y1="8" x2="230" y2="170"/><line class="g" x1="320" y1="8" x2="320" y2="170"/><line class="g" x1="410" y1="8" x2="410" y2="170"/>
+      <line class="g" x1="500" y1="8" x2="500" y2="170"/><line class="g" x1="590" y1="8" x2="590" y2="170"/><line class="g" x1="680" y1="8" x2="680" y2="170"/>
+      <text class="ax" x="230" y="182" text-anchor="middle">0.1 µs</text><text class="ax" x="320" y="182" text-anchor="middle">1 µs</text>
+      <text class="ax" x="410" y="182" text-anchor="middle">10 µs</text><text class="ax" x="500" y="182" text-anchor="middle">100 µs</text>
+      <text class="ax" x="590" y="182" text-anchor="middle">1 ms</text><text class="ax" x="680" y="182" text-anchor="middle">10 ms</text>
+      <text class="ax" x="455" y="194" text-anchor="middle">time per operation (log scale, shorter is better)</text>
+    </g>
+    <!-- group 1: route request -->
+    <text class="lab" x="0" y="22">Route request</text><text class="sub2" x="0" y="34">repeat trip, 200 trips</text>
+    <rect x="230" y="12" width="398" height="11" rx="2" fill="#8A9099"/><text class="val" x="632" y="21">computed: 2.64 ms</text>
+    <rect x="230" y="25" width="193" height="11" rx="2" fill="#A6192E"/><text class="val" x="427" y="34">LRU cache hit: 14 µs</text>
+    <!-- group 2: next class -->
+    <text class="lab" x="0" y="64">Next class lookup</text><text class="sub2" x="0" y="76">10,000 classes</text>
+    <rect x="230" y="54" width="224" height="11" rx="2" fill="#8A9099"/><text class="val" x="458" y="63">linear scan: 30.5 µs</text>
+    <rect x="230" y="67" width="9" height="11" rx="2" fill="#A6192E"/><text class="val" x="243" y="76">BST: 0.13 µs</text>
+    <!-- group 3: place search -->
+    <text class="lab" x="0" y="106">Place search</text><text class="sub2" x="0" y="118">2,250 prefix queries</text>
+    <rect x="230" y="96" width="220" height="11" rx="2" fill="#8A9099"/><text class="val" x="454" y="105">score every place: 27.5 µs</text>
+    <rect x="230" y="109" width="200" height="11" rx="2" fill="#A6192E"/><text class="val" x="434" y="118">sorted index + binary search: 16.7 µs</text>
+    <!-- group 4: A* vs Dijkstra -->
+    <text class="lab" x="0" y="148">Shortest path</text><text class="sub2" x="0" y="160">300 random trips</text>
+    <rect x="230" y="138" width="327" height="11" rx="2" fill="#8A9099"/><text class="val" x="561" y="147">Dijkstra: 0.43 ms</text>
+    <rect x="230" y="151" width="333" height="11" rx="2" fill="#A6192E"/><text class="val" x="567" y="160">A*: 0.50 ms</text>
+  </svg>
+  <figcaption><b>Figure 3.</b> Each pair compares a baseline (gray) with the structure we use (red), on a log scale.
+  A cache hit is ~190× faster than computing the route; the BST is ~240× faster than scanning. The shortest-path pair is
+  explained below.</figcaption>
+  </figure>
+
+  <h3>What the measurements taught us</h3>
+  <p class="small"><b>A* barely beats Dijkstra on this map.</b> A* settles 6,235 nodes per route against Dijkstra's 6,554, only 5%
+  fewer. The cause is in the data. Some estimated indoor edges (restroom → entrance) cover 230 m in 12 s, an implied
+  19 m/s. To stay exact, the heuristic must divide by that speed, which makes it 14× weaker than the 1.37 m/s walking
+  pace. We chose correct routes over a faster wrong heuristic. A* still pays for the estimate on every push, so with almost
+  no pruning it is slightly slower than Dijkstra. Better indoor data would let the heuristic prune much more.</p>
+  <p class="small"><b>The biggest win was an O(E) loop, not the search.</b> After A*, the server looked up the edge for each step
+  of the path by scanning all 28,931 edges. That is O(E) per step, about 10 million comparisons for the 358-node Transit Center → GMCS 314 route. Scanning the
+  node's adjacency list instead (O(degree), verified identical on all 115,724 lookups) cut <code>/api/route</code> from about 90 ms to
+  2.6 ms. Caching the <i>serialized text</i> instead of the JSON object then made a hit 190× cheaper than a miss.</p>
+  <p class="small"><b>LRU has a worst case.</b> Our first benchmark cycled 300 different trips through the 256-entry cache and got
+  <i>zero</i> hits: each entry was evicted just before it was needed again. Real traffic repeats popular trips, so LRU fits, but
+  the capacity must exceed the working set.</p>
+  <p class="small"><b>Space.</b> Every structure is O(V + E). The process still uses ~128 MB, mostly because the parsed 13 MB
+  JSON document is kept for <code>/api/graph</code> and <code>/api/places</code>, and each edge keeps a copy of its JSON object.
+  Storing only the fields we use would remove most of that.</p>
+  <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>4 / 5</span></div>
+</section>
+
+<!-- ============================== PAGE 5 ============================== -->
+<section class="page">
+  <h2 style="margin-top:0"><span class="num">8</span>Testing</h2>
+  <p class="small" style="margin-bottom:3pt">Every test compares our code with an <b>independent oracle</b>: a simpler implementation that is obviously correct.
+  Random inputs use fixed seeds, so failures reproduce. All suites run with <code>ctest</code>.</p>
+  <table>
+    <tr><th style="width:23%">Suite</th><th>What it checks against</th><th class="n" style="width:14%">Result</th></tr>
+    <tr><td>test_data_structures</td><td>A* vs separate Dijkstra (1,566 routes); heuristic ≤ true time (126,080 pairs); BST vs scan (1,000 queries);
+      LRU vs a list model (20,000 operations); queue with 4 producer / 3 consumer threads; merge sort, binary search vs <code>std::</code>;
+      indexed vs linear search (13,488 queries); DFS vs reachability</td><td class="n pass">128,364 / 128,364</td></tr>
+    <tr><td>test_server</td><td>Every endpoint via the real handler; cache miss then hit; <b>25 error cases</b> (bad parameters, unknown rooms, malformed
+      JSON, "13:00 PM", bad <code>%</code>-encoding, <code>../</code>, POST, GPS 1,700 km away); 200 concurrent requests</td><td class="n pass">44 / 44</td></tr>
+    <tr><td>test_backend</td><td>Graph size and node types, normal vs step-free route, positive edge times</td><td class="n pass">pass</td></tr>
+    <tr><td>test_frontend.js</td><td>Directions for all 778 offline routes: times, floors, no stairs when step-free</td><td class="n pass">10 / 10</td></tr>
+    <tr><td>Browser (Playwright)</td><td>Live UI: route, schedule, search box; server ranking = in-browser ranking</td><td class="n pass">46 / 46 queries</td></tr>
+    <tr><td>Sanitizers</td><td>Address, UndefinedBehavior and Thread sanitizers (memory errors, races)</td><td class="n pass">0 reports</td></tr>
+  </table>
+
+  <div class="row" style="gap:12pt; align-items:flex-start">
+    <div style="flex:1.55">
+      <h2 style="margin-top:2pt"><span class="num">9</span>Results</h2>
+      <p class="small">All seven objectives were met (page 1). Testing found real bugs, all fixed:</p>
+      <ul class="small">
+        <li>The first heuristic overestimated: 9% of routes were suboptimal.</li>
+        <li>GPS points snapped onto walkway pieces cut off from campus (4 of 60 starts failed). Fixed with the DFS.</li>
+        <li>Release builds silently disabled every <code>assert</code>.</li>
+        <li>An O(E) edge lookup made routes 35× slower than needed.</li>
+      </ul>
+      <h2><span class="num">10</span>Limitations</h2>
+      <ul class="small">
+        <li><b>Indoor data is estimated.</b> There are no public floor plans, so indoor times and most floors are inferred, and fast estimated edges weaken A*.</li>
+        <li><b>The BST is unbalanced</b> (O(n) worst case). An AVL tree would guarantee O(log n).</li>
+        <li><b>GPS snap is a linear scan.</b> A k-d tree would make it O(log V).</li>
+        <li><b>Plain HTTP:</b> phone GPS needs https through a proxy.</li>
+      </ul>
+      <h2><span class="num">11</span>Conclusion</h2>
+      <p class="small">SDSU Wayfinder turns a 12,818-node campus graph into instant, exact, explained routes to any room, and every
+      CS 210 structure does a job the app needs. We learned to check our code against an oracle and to measure before assuming:
+      the largest speed-up came from fixing an O(E) loop, not from the search algorithm. <b>Next:</b> real indoor geometry for a
+      stronger heuristic, a balanced tree, and a spatial index.</p>
+    </div>
+    <figure style="flex:1; margin-top:6pt">
+      <div class="row" style="gap:6pt">
+        <img src="img/search.jpg">
+        <img src="img/schedform.jpg">
+      </div>
+      <figcaption style="margin-bottom:6pt"><b>Figure 4.</b> Left: "gmcs 3" ranked by the server. Right: a schedule entered out of order (goes into the BST).</figcaption>
+      <img src="img/schedule.jpg" style="width:58%; margin:0 auto">
+      <figcaption><b>Figure 5.</b> Result: the next class after 9:30 is GMCS 333 at 10:00, 38 s away.</figcaption>
+    </figure>
+  </div>
+  <div class="foot"><span>SDSU Wayfinder · Technical Report</span><span>5 / 5</span></div>
+</section>
+</body>
+</html>

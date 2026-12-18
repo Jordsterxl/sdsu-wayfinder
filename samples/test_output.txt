@@ -1,44 +1,124 @@
-# Test output (2026-12-14, g++ 13 Release build; asserts stay on via #undef NDEBUG)
+# Test output (2026-12-16, g++ 13 Release build; asserts stay on via #undef NDEBUG)
+# Run all three with:  cd cpp/build && ctest --output-on-failure   (Visual Studio: ctest -C Release)
+
+$ ctest --output-on-failure
+Test project /home/claude/final/cpp/build
+    Start 1: backend
+1/3 Test #1: backend ..........................   Passed    (time omitted)
+    Start 2: server
+2/3 Test #2: server ...........................   Passed    (time omitted)
+    Start 3: data_structures
+3/3 Test #3: data_structures ..................   Passed    (time omitted)
+
+100% tests passed, 0 tests failed out of 3
+
+Total Test time (real) =   (time omitted)
 
 $ test_backend
 backend C++ smoke tests passed
-real	0m0.239s
-(exit code 0)
 
 $ test_server
-server C++ routing/snap smoke tests passed
-real	0m0.209s
-(exit code 0)
+[successful requests]
+  health, places, route (+cache), GPS route, search, nearest, schedule, static files: OK
+
+[error handling: every bad request gets a status code and a message]
+  400  GET /api/route?start=GMCS314  -> Both 'start' and 'goal' are required.   [missing goal]
+  400  GET /api/route?start=&goal=GMCS314  -> Both 'start' and 'goal' are required.   [empty start]
+  404  GET /api/route?start=GMCS314&goal=GMCS999  -> Unknown node 'GMCS999'. Use an exact node ID or label from the graph.   [unknown room]
+  400  GET /api/route?start=40.0,-100.0&goal=GMCS314  -> That location is 1722 km from campus; pick a start on campus.   [GPS point far from campus]
+  400  GET /api/route?start=95.0,-117.0&goal=GMCS314  -> Latitude/longitude out of range.   [latitude out of range]
+  400  GET /api/nearest?start=40.0,-100.0&type=restroom  -> That location is too far from campus; pick a start on campus.   [nearest from far away]
+  400  GET /api/search  -> 'q' is required.   [missing q]
+  400  GET /api/search?q=lib&limit=0  -> 'limit' must be a whole number from 1 to 50.   [limit too small]
+  400  GET /api/search?q=lib&limit=abc  -> 'limit' must be a whole number from 1 to 50.   [limit not a number]
+  400  GET /api/search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  -> 'q' must be 100 characters or fewer.   [query too long]
+  400  GET /api/nearest?start=GMCS314&type=pizza  -> 'type' must be restroom, room, building or entrance.   [unsupported type]
+  404  GET /api/nearest?start=Nowhere&type=restroom  -> Unknown node 'Nowhere'. Use an exact node ID or label from the graph.   [unknown start]
+  400  GET /api/schedule/next?start=GMCS601&now=09:30  -> 'start', 'now', and 'schedule' are required.   [missing schedule]
+  400  GET /api/schedule/next?start=GMCS601&now=25:00&schedule=%5B%5D  -> 24-hour schedule times must use an hour from 00 to 23.   [invalid time]
+  400  GET /api/schedule/next?start=GMCS601&now=09:30&schedule=%5Bnot-json  -> Invalid schedule JSON: invalid JSON literal   [malformed JSON]
+  400  GET /api/schedule/next?start=GMCS601&now=09:30&schedule=%7B%7D  -> Schedule must be a JSON array of {class,time} entries.   [schedule not an array]
+  400  GET /api/schedule/next?start=GMCS601&now=09:30&schedule=%5B%7B%22class%22%  -> Each schedule entry needs a non-empty class and time.   [empty class name]
+  404  GET /api/schedule/next?start=GMCS601&now=09:30&schedule=%5B%7B%22class%22%  -> Unknown node 'GMCS999'. Use an exact node ID or label from the graph.   [class room does not exist]
+  400  GET /api/schedule/next?start=GMCS601&now=09:30&schedule=%5B%7B%22class%22%  -> 12-hour schedule times must use an hour from 1 to 12.   [13 PM is not a time]
+  400  GET /api/route?start=%ZZ&goal=GMCS314  -> Bad percent-encoding in the URL.   [bad percent-encoding]
+  404  GET /api/unknown  -> Unknown API endpoint '/api/unknown'.   [unknown endpoint]
+  400  GET /../backend/sdsu_campus_graph.json  -> Invalid path.   [path traversal blocked]
+  404  GET /missing.html  -> Not found   [missing file]
+  405  POST /api/health  -> GET required   [POST not allowed]
+  400  (empty request)   [malformed HTTP]
+
+[concurrency: 8 threads share the route cache]
+  200 concurrent route requests OK; cache 192 hits / 16 misses so far
+
+44 of 44 server checks passed
 
 $ test_data_structures
 Loaded 12818 nodes, 28931 edges
-[LIST: std::vector route path]
+
+[ARRAY: std::vector route path]
   206 paths: endpoints, edges and totals checked
-[QUEUE: std::priority_queue in A*]
+
+[PRIORITY QUEUE: std::priority_queue (min-heap) in A*]
   1566 A* routes compared with Dijkstra, 0 differ
   heuristic never overestimates (126080 node/goal pairs)
+
 [HASH TABLE: std::unordered_map id -> index]
   12818 ids round-trip; label lookup and unknown-name error checked
+
 [BST: ScheduleBinarySearchTree]
   500 random classes, 1000 queries match a linear scan; ties and edge cases checked
+
 [GRAPH: adjacency lists, step-free rule, snapping]
   all 389 destinations reachable in both modes
   5963 step-free hops use no stairs/inaccessible edges
   60/60 random GPS points snap onto the main network and route to GMCS 314
-128340 of 128340 checks passed
-real	0m14.273s
-(exit code 0)
 
-$ node tests/test_frontend.js
-ok   snapshot has routes in both modes (778 routes)
-ok   step times add up to the backend total for every route
-ok   every route starts with "Start", ends with "Arrive at <goal>"
-ok   directions never contain undefined/NaN and step nodes are valid
-ok   up/down wording matches the floors
-ok   step-free routes never mention stairs or steps
-ok   GMCS directions say you enter between floors 2 and 3
-ok   floor names
-ok   GMCS floor diagram: basement to floor 6, ground level at 2.5
-ok   Library floor diagram: entrance on floor 2, basement exists
+[STACK: iterative depth-first search for the main network]
+  standard:  12608 of 12818 nodes on the main network, matches a separate search
+  step-free: 12383 of 12818 nodes on the main network, matches a separate search
 
-10 passed, 0 failed
+[LINKED LIST: LruCache (doubly linked list + hash map)]
+  scripted cases + 20000 random operations match a reference list (5114 hits, 8261 misses, 4029 evictions)
+
+[FIFO QUEUE: WorkQueue (std::queue + mutex + condition variable)]
+  10000 items from 4 threads -> 3 workers: each handled once, arrival order kept
+
+[SORTING: merge_sort (stable, O(n log n))]
+  8 random arrays (0..25000 items, heavy ties) match std::stable_sort
+
+[SEARCHING: binary search + place-search index]
+  5011 keys over 3000 sorted values agree with std::lower_bound
+  509 sorted keys; 13488 queries match a linear scan exactly (4713 answered by binary search alone)
+
+128364 of 128364 checks passed
+
+$ benchmark   (timings, not a test; see the report)
+SDSU Wayfinder benchmark (64-bit, optimised build)
+
+  load + parse graph JSON, build hash table/adjacency/DFS        175.1 ms
+  (12818 nodes, 28931 edges)
+
+Routing (300 random entrance -> destination trips)
+  A* (binary-heap priority queue + straight-line heuristic)      0.537 ms/route
+    nodes A* settles per route                                  6235.3 nodes
+  Dijkstra, same heap, no heuristic                              0.436 ms/route
+    nodes Dijkstra settles per route                            6554.3 nodes
+  /api/route, first request (A* + JSON, cache miss)              2.823 ms
+  /api/route, repeated request (LRU cache hit)                   0.014 ms
+  (cache: 200 hits, 200 misses)
+  GPS snap (linear scan of walkway nodes)                        0.346 ms
+
+Place search (509 sorted keys)
+  indexed search (binary search, scan only if needed)             16.8 us/query
+  linear search (score every place)                               27.0 us/query
+
+Schedule BST vs. linear scan (10,000 classes, 100,000 lookups)
+  BST next_at_or_after                                           0.149 us/lookup
+  linear scan of a vector                                         29.0 us/lookup
+
+Sorting 1,000,000 random ints
+  our merge_sort                                                 102.6 ms
+  std::stable_sort (reference)                                    90.6 ms
+
+(results identical)

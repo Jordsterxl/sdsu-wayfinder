@@ -118,3 +118,6 @@ $ gmcs_route GMCS601 GMCS999
 gmcs_route: Unknown node 'GMCS999'. Use an exact node ID or label from the graph.
 (exit code 2)
 
+$ gmcs_route GMCS601
+gmcs_route: two inputs are required: START GOAL
+(exit code 2)

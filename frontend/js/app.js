@@ -369,6 +369,21 @@
     return items;
   }
 
+  // Live mode: the C++ server ranks the matches (sorted key index + binary
+  // search + merge sort, same scoring as searchPlaces above). Returns null to
+  // keep the in-browser results (demo mode, empty query, or server error).
+  async function toRemote(q) {
+    if (!q.trim() || API.mode !== 'server') return null;
+    let rows;
+    try { rows = await API.searchPlaces(q, { limit: 8 }); } catch (_) { return null; }
+    if (!rows) return null;
+    const items = rows.map((r) => state.byId.get(r.id)).filter(Boolean).map(placeItem);
+    if (RESTROOM_Q.test(q.trim().toLowerCase())) {
+      items.unshift({ kind: 'nearest', id: 'restroom', label: 'Nearest restroom', sub: `Fastest from your start${state.accessible ? ' · step-free' : ''}`, icon: 'WC' });
+    }
+    return items;
+  }
+
   function toSource(q) {
     if (q.trim()) return searchPlaces(q);
     const recents = store.get('recents', []).filter((id) => state.byId.has(id)).map((id) => ({ ...placeItem(state.byId.get(id)), sub: 'Recent' }));
@@ -390,8 +405,8 @@
   }
 
   class Combo {
-    constructor(input, list, { source, onPick }) {
-      Object.assign(this, { input, list, source, onPick, items: [], active: -1 });
+    constructor(input, list, { source, onPick, remote = null }) {
+      Object.assign(this, { input, list, source, onPick, remote, items: [], active: -1, seq: 0 });
       input.addEventListener('input', () => this.update());
       input.addEventListener('focus', () => { expandSheet(); input.select(); this.update(); });
       input.addEventListener('blur', () => setTimeout(() => this.close(), 120));
@@ -406,7 +421,18 @@
     }
     update() {
       const q = this.input.value;
-      this.items = this.source(this.input.matches(':focus') && this.input.dataset.shown === q ? '' : q);
+      const effective = this.input.matches(':focus') && this.input.dataset.shown === q ? '' : q;
+      this.render(q, this.source(effective));
+      // Ask the server too; a later keystroke makes an older answer stale.
+      const token = ++this.seq;
+      if (this.remote && effective.trim()) {
+        this.remote(effective).then((items) => {
+          if (items && token === this.seq && this.input.value === q && !this.list.hidden) this.render(q, items);
+        });
+      }
+    }
+    render(q, items) {
+      this.items = items;
       this.active = this.items.length ? 0 : -1;
       const hl = (text) => {
         const raw = q.trim(); const i = raw ? text.toLowerCase().indexOf(raw.toLowerCase()) : -1;
@@ -923,6 +949,7 @@
   function bindEvents() {
     toCombo = new Combo($('toInput'), $('toList'), {
       source: toSource,
+      remote: toRemote,
       onPick: (it) => {
         if (it.kind === 'nearest') findNearest('restroom');
         else setTo(it.id);
